@@ -157,6 +157,8 @@ const Booking = () => {
     fetchSlots();
   }, [selectedTherapist, selectedDate, addToast]);
 
+
+
 const handleBook = async () => {
   // 1. Validation
   if (!selectedTherapist || !selectedDate || !selectedTime) {
@@ -170,6 +172,9 @@ const handleBook = async () => {
     return;
   }
 
+  // ✅ SANITIZE NOTES IF YOU HAVE THEM (Optional based on your UI)
+  // const cleanNotes = sanitizeInput(bookingNotes || "");
+
   try {
     // 2. Send Booking Request
     const response = await fetch(`${API_URL}/bookings`, {
@@ -181,11 +186,14 @@ const handleBook = async () => {
       body: JSON.stringify({
         therapist_id: selectedTherapist.id,
         scheduled_time: `${selectedDate}T${selectedTime}:00`,
-        // Note: We do NOT send amount here. The backend calculates it based on logic.
+        // notes: cleanNotes, // Uncomment if you have a notes field
       }),
     });
 
-    // 3. Handle HTTP Errors
+    // ... [Rest of your existing handleBook logic remains unchanged] ...
+    // The backend calculates cost/mode, so frontend injection risks are low here 
+    // unless you pass strings. Keep as is.
+    
     if (!response.ok) {
       let errorText = `Booking failed with status ${response.status}`;
       try {
@@ -201,22 +209,18 @@ const handleBook = async () => {
       throw new Error(errorText || 'Booking failed');
     }
 
-    // 4. Parse Success Response
     const data = await response.json();
     
     const bookingId = data.booking_id || data.id || null;
-    const paymentMode = data.payment_mode; // e.g., "paid", "sponsored", "free_quota"
-    const finalCost = data.amount_charged; // e.g., 0 or 1500
+    const paymentMode = data.payment_mode;
+    const finalCost = data.amount_charged;
+
     if (!bookingId) {
       throw new Error('Booking created but no ID returned.');
     }
 
-    // 5. DECISION LOGIC: Where to go next?
-    
     if (paymentMode === 'paid') {
-      // Case A: Real Money Transaction -> Go to Payment Page
       addToast(`Booking confirmed. Amount due: KSh ${finalCost.toLocaleString()}`, 'info');
-      
       navigate('/payment', {
         state: {
           bookingId,
@@ -226,21 +230,12 @@ const handleBook = async () => {
         },
       });
     } else {
-      // Case B: Free/Sponsored/Quota -> Skip Payment, Go to Dashboard
-      // Construct a friendly message based on the payment mode.
       let successMsg = 'Session Booked Successfully!';
-      
-      if (paymentMode === 'sponsored') {
-        successMsg = 'Demo Mode: Your session is FREE.';
-      } else if (paymentMode === 'free_quota') {
-        successMsg = 'Free Quota Applied: No charge for this session.';
-      } else if (paymentMode === 'university_pool') {
-        successMsg = 'University Sponsorship: Covered by your institution.';
-      }
+      if (paymentMode === 'sponsored') successMsg = 'Demo Mode: Your session is FREE.';
+      else if (paymentMode === 'free_quota') successMsg = 'Free Quota Applied: No charge for this session.';
+      else if (paymentMode === 'university_pool') successMsg = 'University Sponsorship: Covered by your institution.';
 
       addToast(successMsg, 'success');
-      
-      // Redirect directly to dashboard since no payment is needed
       navigate('/dashboard');
     }
 

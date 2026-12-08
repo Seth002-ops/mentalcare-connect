@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { API_URL } from '../config';
@@ -10,11 +10,7 @@ const TherapistClients = ({ logout }) => {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchClients();
-  }, []);
-
-  const fetchClients = async () => {
+  const fetchClients = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/bookings/me`, {
@@ -55,7 +51,11 @@ const TherapistClients = ({ logout }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchClients();
+  }, [fetchClients]);
 
   if (loading) {
     return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading clients...</div>;

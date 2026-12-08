@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { API_URL } from '../config';
+import { apiFetch } from '../utils/apiHelper';
 
 const SessionReminder = () => {
   const [reminder, setReminder] = useState(null);
@@ -8,9 +10,7 @@ const SessionReminder = () => {
       const token = localStorage.getItem('token');
       if (!token) return;
       try {
-        const res = await fetch('https://mecac-backend.onrender.com/bookings/me', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await apiFetch(`${API_URL}/bookings/me`);
         if (!res.ok) return;
         const bookings = await res.json();
         const now = new Date();

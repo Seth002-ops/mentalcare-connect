@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { API_URL } from '../config';
+import { apiFetch } from '../utils/apiHelper';
 
 const NotificationBell = () => {
   const [notifications, setNotifications] = useState([]);
@@ -10,9 +12,7 @@ const NotificationBell = () => {
     const token = localStorage.getItem('token');
     if (!token) return;
     try {
-      const res = await fetch('https://mecac-backend.onrender.com/notifications/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`${API_URL}/notifications/me`);
       if (res.ok) {
         const data = await res.json();
         setNotifications(data);
@@ -27,9 +27,7 @@ const NotificationBell = () => {
     const token = localStorage.getItem('token');
     if (!token) return;
     try {
-      const res = await fetch('https://mecac-backend.onrender.com/notifications/unread-count', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`${API_URL}/notifications/unread-count`);
       if (res.ok) {
         const data = await res.json();
         setUnreadCount(data.count);
@@ -58,11 +56,10 @@ const NotificationBell = () => {
 
   const handleMarkRead = async (id) => {
     const token = localStorage.getItem('token');
+    if (!token) return;
     try {
-      await fetch(`/notifications/${id}/read`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`${API_URL}/notifications/${id}/read`, { method: 'PUT' });
+      if (!res.ok) return;
       setNotifications(prev =>
         prev.map(n => n.id === id ? { ...n, is_read: true } : n)
       );
@@ -74,11 +71,10 @@ const NotificationBell = () => {
 
   const handleMarkAllRead = async () => {
     const token = localStorage.getItem('token');
+    if (!token) return;
     try {
-      await fetch('https://mecac-backend.onrender.com/notifications/read-all', {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`${API_URL}/notifications/read-all`, { method: 'PUT' });
+      if (!res.ok) return;
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
       setUnreadCount(0);
     } catch (err) {

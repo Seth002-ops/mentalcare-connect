@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from importlib import import_module
 from time import time
 
 import uvicorn
@@ -34,10 +35,10 @@ from jose import jwt
 from jose.exceptions import JWTError
 from openai import AsyncOpenAI
 from pydantic import BaseModel
-from sqlalchemy import func, inspect, text
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from cache_service import delete_cache, get_cache, set_cache
-from payment_logic import apply_payment_decision, determine_payment_mode
 
 try:
     from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -69,6 +70,7 @@ from models import (
     AiChatMessage,
     EmailVerificationToken,
     MoodEntry,
+    PasswordResetToken,
     PlatformConfig,
     PlatformWithdrawal,
     RageRoom,
@@ -82,6 +84,7 @@ from models import (
     User,
 )
 from sanitize import sanitize_text
+from university_catalog import KENYAN_UNIVERSITY_DOMAINS
 
 # Optional models. If these do not exist yet, the app will still import.
 try:
@@ -94,8 +97,49 @@ try:
 except ImportError:
     Wallet = None
 
-from auth import create_access_token, get_current_user
+try:
+    db_helpers = import_module("utils.db_helpers")
+except ModuleNotFoundError as exc:
+    if exc.name not in {"utils", "utils.db_helpers"}:
+        raise
+    db_helpers = import_module("db_helpers")
+
+add_column_if_missing = db_helpers.add_column_if_missing
+create_with_columns = db_helpers.create_with_columns
+ensure_schema = db_helpers.ensure_schema
+get_table_columns = db_helpers.get_table_columns
+
+
+
+import resend
+
+from auth import create_access_token, get_current_user, hash_password
 from config import settings
+
+# Initialize Resend Client once at module level
+if settings.RESEND_API_KEY:
+    resend.api_key = settings.RESEND_API_KEY
+
+def send_email_resend(to: str, subject: str, html: str):
+    """Helper to send email via Resend."""
+    if not settings.RESEND_API_KEY:
+        print(" WARNING: RESEND_API_KEY not set. Skipping email.")
+        return False
+    
+    try:
+        params = {
+            "from": "Afya Connect <onboarding@resend.dev>", 
+            "to": [to],
+            "subject": subject,
+            "html": html,
+        }
+        email = resend.Emails.send(params)
+        print(f" Email sent: {email['id']}")
+        return True
+    except Exception as e:
+        print(f" Resend Error: {e}")
+        raise e  # Re-raise so register knows it failed
+
 from crud import (
     add_to_wallet,
     authenticate_user,
@@ -116,7 +160,6 @@ from crud import (
     get_or_create_wallet,
     get_recent_moods,
     get_review_by_booking,
-    get_reviews_for_therapist,
     get_unread_count,
     get_user_by_email,
     get_user_by_id,
@@ -141,6 +184,9 @@ from schemas import (
     MoodEntryResponse,
     NotificationResponse,
     PaymentRequest,
+    PlatformConfigUpdate,
+    PublicReviewResponse,
+    PublicTherapistResponse,
     ReviewCreate,
     ReviewResponse,
     SessionNoteCreate,
@@ -153,6 +199,7 @@ from schemas import (
     UserCreate,
     UserLogin,
     UserResponse,
+    WithdrawalRequest,
 )
 
 # =========================
@@ -174,23 +221,6 @@ from security_service import (
 # =========================
 
 logger = logging.getLogger(__name__)
-
-def add_column_if_missing(table_name: str, column_name: str, column_type: str):
-    """Safely adds a column to an existing SQLite table if it doesn't exist."""
-    try:
-        with engine.connect() as conn:
-            # PRAGMA table_info works for SQLite
-            result = conn.execute(text(f"PRAGMA table_info({table_name})"))
-            columns = [row[1] for row in result.fetchall()]
-            
-            if column_name not in columns:
-                conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}"))
-                conn.commit()
-                logger.info(f" Added column '{column_name}' to table '{table_name}'")
-            else:
-                logger.debug(f"ℹ Column '{column_name}' already exists in '{table_name}'")
-    except Exception as e:
-        logger.warning(f" Could not add column '{column_name}' to '{table_name}': {e}")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_ROOT = os.path.join(BASE_DIR, "uploads")
@@ -235,50 +265,12 @@ def set_if_exists(obj, attr: str, value):
             )
 
 
-def get_table_columns(model) -> set:
-    try:
-        return {column.name for column in model.__table__.columns}
-    except Exception:
-        return set()
-
-
-def create_with_columns(model, data: dict):
-    cols = get_table_columns(model)
-    filtered = {}
-
-    for key, value in data.items():
-        if key in cols:
-            filtered[key] = value
-
-    if "client_id" in data and "client_id" not in cols and "user_id" in cols:
-        filtered["user_id"] = data["client_id"]
-
-    if "rage_room_id" in data and "rage_room_id" not in cols and "room_id" in cols:
-        filtered["room_id"] = data["rage_room_id"]
-
-    return model(**filtered)
-
-
-def add_column_if_missing(table_name: str, column_name: str, column_type: str):
-    try:
-        insp = inspect(engine)
-        if table_name not in insp.get_table_names():
-            return
-
-        existing_columns = [col["name"] for col in insp.get_columns(table_name)]
-
-        if column_name not in existing_columns:
-            with engine.begin() as conn:
-                conn.execute(
-                    text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}")
-                )
-            print(f"Added column {column_name} to table {table_name}")
-    except Exception as exc:
-        print(f"Migration check failed for {table_name}.{column_name}: {exc}")
-
-
 def ensure_schema():
     # ... [Your existing migrations above stay here] ...
+    add_column_if_missing("platform_config", "key", "TEXT")
+    add_column_if_missing("platform_config", "value", "TEXT")
+    add_column_if_missing("platform_config", "updated_by", "INTEGER")
+    add_column_if_missing("platform_config", "updated_at", "DATETIME")
     add_column_if_missing("rage_rooms", "image_url", "TEXT")
     add_column_if_missing("session_bookings", "video_room_id", "TEXT")
     add_column_if_missing("rage_room_packages", "student_price", "FLOAT")
@@ -314,7 +306,7 @@ def ensure_schema():
             temp_db.commit()
             logger.info(" Seeded default platform config: payments_enabled=false")
         else:
-            logger.info(f"ℹ Config 'payments_enabled' already exists (Value: {config.value})")
+            logger.info(f"Config 'payments_enabled' already exists (Value: {config.value})")
     except Exception as e:
         logger.error(f" Failed to seed config: {e}")
         temp_db.rollback()
@@ -344,34 +336,17 @@ app = FastAPI(
 app.mount("/uploads", StaticFiles(directory=UPLOAD_ROOT), name="uploads")
 
 
-# =========================
-# CORS
-# =========================
-
-ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:5000",
-    "http://127.0.0.1:5000",
-    "https://mecac-backend.onrender.com",
-    "https://mentalcare-connect.vercel.app",
-    "https://mentalcare-connect-gold.vercel.app",
-    "https://mentalcare-connect-zdfn.vercel.app",
-    "https://mentalcare-connect-zdfn-git-master-seth002-ops-projects.vercel.app",
-    "https://mentalcare-connect-zdfn-rbx5v7aq5-seth002-ops-projects.vercel.app",
-]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["*"],
-)
-
-
+@app.middleware("http")
+async def auth_and_security_middleware(request: Request, call_next):
+    # ... your existing logic ...
+    response = await call_next(request)
+    
+    # CRITICAL: If an exception occurs, ensure CORS headers are still present?
+    # Actually, FastAPI's CORSMiddleware handles OPTIONS preflight automatically.
+    # But if your custom middleware raises an HTTPException BEFORE reaching the route,
+    # the response might miss CORS headers if not handled carefully.
+    
+    return response
 # =========================
 # RATE LIMITING
 # =========================
@@ -389,6 +364,185 @@ login_attempts = defaultdict(list)
 MAX_ATTEMPTS = 5
 LOCKOUT_DURATION = 300
 
+# =========================
+# PAYMENT LOGIC HELPERS (Phase 9B)
+# =========================
+
+def determine_payment_mode(db: Session, user: User, therapist_price: float):
+    """
+    Decides how a session will be funded based on global config, user quota, and university pool.
+    Returns: dict with 'mode', 'cost', and 'reason'
+    """
+    
+    # 1. Check Global Tasting Mode (From PlatformConfig table)
+    # Assuming you have a helper to get config value
+    config_val = db.query(PlatformConfig).filter(PlatformConfig.key == "payments_enabled").first()
+    payments_enabled = False
+    
+    if config_val and str(config_val.value).strip().lower() == "true":
+        payments_enabled = True
+
+    # If Payments are DISABLED globally -> Everyone gets Sponsored access
+    if not payments_enabled:
+        return {
+            "mode": "sponsored",
+            "cost": 0,
+            "reason": "Global Tasting Mode Active: Sessions are free."
+        }
+
+    # 2. Check User Personal Free Quota
+    # Assuming User model has: free_sessions_total, free_sessions_used
+    if hasattr(user, 'free_sessions_total') and hasattr(user, 'free_sessions_used'):
+        if user.free_sessions_used < user.free_sessions_total:
+            return {
+                "mode": "free_quota",
+                "cost": 0,
+                "reason": f"Personal Free Quota Used ({user.free_sessions_used + 1}/{user.free_sessions_total})."
+            }
+
+    # 3. Check University Sponsorship Pool
+    # Assuming User has university_id and University model has sponsored_sessions_pool/used
+    if getattr(user, 'university_id', None):
+        uni = db.query(University).filter(University.id == user.university_id).first()
+        if uni and hasattr(uni, 'sponsored_sessions_pool') and hasattr(uni, 'sponsored_sessions_used'):
+            if uni.sponsored_sessions_used < uni.sponsored_sessions_pool:
+                return {
+                    "mode": "university_pool",
+                    "cost": 0,
+                    "reason": "Covered by University Partnership Program."
+                }
+
+    # 4. Fallback: Real Payment Required
+    return {
+        "mode": "paid",
+        "cost": therapist_price,
+        "reason": "Standard Payment Required via M-Pesa."
+    }
+
+def apply_payment_decision(db: Session, user: User, booking: SessionBooking, decision: dict):
+    """
+    Updates counters in the database after a booking is created.
+    """
+    mode = decision["mode"]
+    
+    if mode == "free_quota":
+        user.free_sessions_used += 1
+        
+    elif mode == "university_pool":
+        uni = db.query(University).filter(University.id == user.university_id).first()
+        if uni:
+            uni.sponsored_sessions_used += 1
+            
+    elif mode == "sponsored":
+        # No counter needed for global tasting mode, just log it
+        pass
+        
+    # Note: We do NOT deduct money here. That happens in /payments/simulate 
+    # OR we mark payment_status as 'completed' immediately for free modes.
+    
+    if mode != "paid":
+        booking.payment_status = "completed" # Auto-complete free bookings
+        booking.platform_fee = 0
+        booking.therapist_earning = 0
+        
+    db.commit()
+
+
+def initiate_mpesa_payment_sync(
+    db: Session,
+    phone_number: str,
+    amount: float,
+    reference: str,
+    description: str,
+) -> dict:
+    """Initiate a Daraja STK push and return its checkout identifier."""
+    import base64
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request as URLRequest
+    from urllib.request import urlopen
+
+    consumer_key = os.getenv("MPESA_CONSUMER_KEY")
+    consumer_secret = os.getenv("MPESA_CONSUMER_SECRET")
+    shortcode = os.getenv("MPESA_SHORTCODE")
+    passkey = os.getenv("MPESA_PASSKEY")
+    callback_url = os.getenv("MPESA_CALLBACK_URL")
+    if not all((consumer_key, consumer_secret, shortcode, passkey, callback_url)):
+        return {"success": False, "message": "M-Pesa Daraja credentials or callback URL are not configured."}
+
+    environment = os.getenv("MPESA_ENVIRONMENT", "production").lower()
+    if environment not in {"production", "sandbox"}:
+        return {"success": False, "message": "MPESA_ENVIRONMENT must be production or sandbox."}
+    api_root = (
+        "https://sandbox.safaricom.co.ke"
+        if environment == "sandbox"
+        else "https://api.safaricom.co.ke"
+    )
+
+    phone = re.sub(r"\D", "", str(phone_number))
+    if phone.startswith("0"):
+        phone = "254" + phone[1:]
+    elif phone.startswith("7") or phone.startswith("1"):
+        phone = "254" + phone
+    if not phone.startswith("254") or len(phone) != 12:
+        return {"success": False, "message": "A valid Kenyan M-Pesa phone number is required."}
+
+    def post_json(url: str, payload: dict, headers: dict) -> dict:
+        request = URLRequest(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", **headers},
+            method="POST",
+        )
+        with urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    try:
+        credentials = base64.b64encode(
+            f"{consumer_key}:{consumer_secret}".encode("utf-8")
+        ).decode("ascii")
+        token_response = post_json(
+            f"{api_root}/oauth/v1/generate?grant_type=client_credentials",
+            {},
+            {"Authorization": f"Basic {credentials}"},
+        )
+        access_token = token_response.get("access_token")
+        if not access_token:
+            return {"success": False, "message": "M-Pesa authorization failed."}
+
+        timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+        password = base64.b64encode(
+            f"{shortcode}{passkey}{timestamp}".encode("utf-8")
+        ).decode("ascii")
+        response = post_json(
+            f"{api_root}/mpesa/stkpush/v1/processrequest",
+            {
+                "BusinessShortCode": shortcode,
+                "Password": password,
+                "Timestamp": timestamp,
+                "TransactionType": "CustomerPayBillOnline",
+                "Amount": max(1, int(round(float(amount)))),
+                "PartyA": phone,
+                "PartyB": shortcode,
+                "PhoneNumber": phone,
+                "CallBackURL": callback_url,
+                "AccountReference": str(reference)[:12],
+                "TransactionDesc": str(description)[:13],
+            },
+            {"Authorization": f"Bearer {access_token}"},
+        )
+        if str(response.get("ResponseCode")) == "0":
+            return {
+                "success": True,
+                "checkout_id": response.get("CheckoutRequestID"),
+                "message": response.get("CustomerMessage", "STK push sent."),
+            }
+        return {
+            "success": False,
+            "message": response.get("ResponseDescription", "M-Pesa rejected the payment request."),
+        }
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError) as exc:
+        logger.exception("M-Pesa STK push initiation failed")
+        return {"success": False, "message": f"M-Pesa request failed: {exc}"}
 
 def check_login_lockout(ip: str) -> bool:
     now = time()
@@ -512,6 +666,11 @@ async def auth_and_security_middleware(request: Request, call_next):
     path = request.url.path
     method = request.method
 
+    # Backward-compatible API prefix used by the frontend and test clients.
+    if path.startswith("/api/v1/"):
+        path = path[len("/api/v1"):]
+        request.scope["path"] = path
+
     if method == "OPTIONS":
         return await call_next(request)
 
@@ -575,6 +734,22 @@ async def auth_and_security_middleware(request: Request, call_next):
 
     response = await call_next(request)
     return set_security_headers(response)
+
+
+# =========================
+# CORS - Strict Production Config
+# =========================
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "https://mentalcare-connect-zdfn.vercel.app",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
 
 
 # =========================
@@ -751,30 +926,136 @@ def favicon():
 # =========================
 # AUTH ROUTES
 # =========================
-
 @app.post("/auth/register")
 @limiter.limit("3/minute")
 def register(request: Request, user: UserCreate, db=Depends(get_db)):
+    if not user.terms_accepted:
+        raise HTTPException(status_code=400, detail="You must accept the Terms of Service and Privacy Policy.")
+
+    # 1. Check if email exists
     db_user = get_user_by_email(db, email=user.email)
     if db_user:
         raise HTTPException(status_code=400, detail="Email already registered")
-    user_data = user.dict()
-    if user_data.get("user_type") == "admin": user_data["user_type"] = "client"
-    if user_data.get("user_type") not in ["client", "therapist"]: user_data["user_type"] = "client"
-    if user_data.get("user_type") == "therapist": user_data["verification_status"] = "incomplete"
+
+    # 2. Sanitize Role (Prevent privilege escalation)
+    user_data = user.model_dump() 
+    if user_data.get("user_type") == "admin": 
+        user_data["user_type"] = "client"
+    if user_data.get("user_type") not in ["client", "therapist"]: 
+        user_data["user_type"] = "client"
+    
+    # 3. Set Verification Status for Therapists
+    if user_data.get("user_type") == "therapist": 
+        user_data["verification_status"] = "incomplete"
+
+    # 4. Create User (Unverified by default)
     created_user = create_user(db, user_data)
-    access_token = create_access_token(data={"user_id": created_user.id, "user_type": created_user.user_type})
-    return {"access_token": access_token, "token_type": "bearer", "user_type": created_user.user_type}
+    created_user.terms_accepted = True
+    created_user.terms_accepted_at = datetime.utcnow()
+    
+    # Generate verification token.
+    verification_token = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(minutes=15)
+    
+    ver_obj = EmailVerificationToken(
+        user_id=created_user.id,
+        token=verification_token,
+        expires_at=expires_at,
+        used=False
+    )
+    db.add(ver_obj)
+    db.commit()
+    db.refresh(created_user)
 
+    # 5. Construct Verification Link
+    verify_link = f"{settings.FRONTEND_URL}/verify-email?token={verification_token}&uid={created_user.id}"
+    
+    # Print to terminal for easy copying during development
+    print(f"\nDEVELOPMENT VERIFY LINK: {verify_link}\n")
 
+    # 6. Attempt to Send Email via Resend
+    email_sent = False
+    try:
+        send_email_resend(
+            to=created_user.email,
+            subject="Verify Your Afya Connect Account",
+            html=f"""
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h2>Welcome to Afya Connect</h2>
+                <p>Hello {created_user.name},</p>
+                <p>You can verify your email address using the link below. Email verification is not required to log in.</p>
+                <a href="{verify_link}" style="background-color: #2E7D32; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; display: inline-block; font-weight: bold;">
+                    Verify Email Address
+                </a>
+                <p style="color: #666; font-size: 12px; margin-top: 20px;">
+                    This link will expire in 15 minutes.<br>
+                    If you did not request this account, please ignore this email.
+                </p>
+            </div>
+            """
+        )
+        email_sent = True
+        print(f" Email sent successfully to {created_user.email}")
+    except Exception as e:
+        # Log error but DON'T crash registration. 
+        # In production, you might want to delete the user here if email fails.
+        print(f" Failed to send email to {created_user.email}: {e}")
+        print("Using debug link instead.")
+
+    # Return the verification link for development testing.
+    return {
+        "message": "Account created successfully. You can log in now; email verification is optional.",
+        "email_sent_to": created_user.email,
+        "debug_verify_link": verify_link,
+        "status": "created"
+    }
+@app.get("/auth/verify-email")
+def verify_email(token: str, uid: int, db=Depends(get_db)):
+    # 1. Find Token
+    ver_record = db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.token == token,
+        EmailVerificationToken.user_id == uid
+    ).first()
+
+    if not ver_record:
+        raise HTTPException(status_code=400, detail="Invalid or expired token")
+
+    # 2. Check Expiry
+    if datetime.utcnow() > ver_record.expires_at:
+        raise HTTPException(status_code=400, detail="Link has expired")
+    
+    # 3. Check Used
+    if ver_record.used:
+        raise HTTPException(status_code=400, detail="Token already used")
+
+    # 4. Verify User
+    user = db.query(User).filter(User.id == uid).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    user.is_verified = True
+    ver_record.used = True
+    
+    db.commit()
+
+    # Redirect to Frontend Login Page
+    # Note: Returning JSON here might break browser navigation. 
+    # Better to return HTML redirect or let frontend handle the route.
+    return { 
+        "status": "success",
+        "message": "Email verified! You can now log in.",
+        "redirect": "/login?verified=true"
+    }  
 @app.post("/auth/login")
 @limiter.limit("5/minute")
 def login(request: Request, user_login: UserLogin, db=Depends(get_db)):
     client_ip = get_client_ip(request)
     
+    # 1. Check Lockout
     if check_login_lockout(client_ip):
         raise HTTPException(status_code=429, detail="Too many failed attempts. Please try again in 5 minutes.")
         
+    # 2. Authenticate Credentials
     user = authenticate_user(db, user_login.email, user_login.password)
     if not user:
         record_failed_attempt(client_ip)
@@ -786,23 +1067,146 @@ def login(request: Request, user_login: UserLogin, db=Depends(get_db)):
         )
         raise HTTPException(status_code=401, detail="Incorrect email or password", headers={"WWW-Authenticate": "Bearer"})
         
+    # 3. Success: Clear Attempts & Issue Token
     clear_attempts(client_ip)
     clear_failed_logins(client_ip)
+    
     access_token = create_access_token(data={"user_id": user.id, "user_type": user.user_type})
-    return {"access_token": access_token, "token_type": "bearer", "user_type": user.user_type}
+    
+    return {
+        "access_token": access_token, 
+        "token_type": "bearer", 
+        "user_type": user.user_type,
+        "name": user.name,
+        "id": user.id
+    }    
 
+from schemas import PasswordResetConfirm  # You may need to define this schema
+
+
+@app.post("/auth/reset-password")
+@limiter.limit("5/hour")
+def reset_password(request: Request, payload: PasswordResetConfirm, db=Depends(get_db)):
+    """
+    Validates token and updates user password.
+    """
+    # 1. Find Token
+    reset_record = db.query(PasswordResetToken).filter(
+        PasswordResetToken.token == payload.token,
+        PasswordResetToken.user_id == payload.uid
+    ).first()
+
+    if not reset_record:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+
+    # 2. Check Expiry & Usage
+    if datetime.utcnow() > reset_record.expires_at:
+        raise HTTPException(status_code=400, detail="Reset link has expired")
+    
+    if reset_record.used:
+        raise HTTPException(status_code=400, detail="Token already used")
+
+    # 3. Update User Password
+    user = db.query(User).filter(User.id == payload.uid).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Hash new password
+    user.hashed_password = hash_password(payload.new_password)
+    
+    # Mark token as used
+    reset_record.used = True
+    
+    db.commit()
+
+    return {"message": "Password updated successfully. You can now log in."}
+
+@app.post("/auth/forgot-password")
+@limiter.limit("3/hour") # Strict limit to prevent spam
+def forgot_password(request: Request, email: str, db=Depends(get_db)):
+    """
+    Generates a password reset token and sends it via email.
+    """
+    user = get_user_by_email(db, email=email)
+    
+    # Security: Do NOT reveal if user exists. Always return success message.
+    generic_msg = {"message": "If an account exists for this email, a reset link has been sent."}
+    
+    if not user:
+        return generic_msg
+
+    # Generate Token
+    reset_token = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(minutes=30) # Shorter expiry than verification
+    
+    # Save Token
+    reset_obj = PasswordResetToken(
+        user_id=user.id,
+        token=reset_token,
+        expires_at=expires_at,
+        used=False
+    )
+    db.add(reset_obj)
+    db.commit()
+
+    # Send Email (Same helper as before)
+    try:
+        reset_link = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}&uid={user.id}"
+        
+        send_email_resend(
+            to=user.email,
+            subject="Reset Your Afya Connect Password",
+            html=f"""
+            <h2>Password Reset Request</h2>
+            <p>Hello {user.name},</p>
+            <p>We received a request to reset your password. Click the button below to choose a new one.</p>
+            <a href="{reset_link}" style="background-color: #D32F2F; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; display: inline-block;">
+                Reset Password
+            </a>
+            <p>If you did not request this, please ignore this email.</p>
+            """
+        )
+    except Exception as e:
+        print(f"Email failed: {e}")
+
+    return generic_msg
 
 @app.post("/auth/student-signup")
 def student_signup(student: StudentSignupRequest, db=Depends(get_db)):
-    email_domain = student.email.split("@")[-1].lower()
-    university = db.query(University).filter(University.email_domain == email_domain, University.is_active == True).first()
+    if not student.terms_accepted:
+        raise HTTPException(status_code=400, detail="You must accept the Terms of Service and Privacy Policy.")
+
+    email_domain = str(student.email).rsplit("@", 1)[-1].strip().lower()
+    if email_domain not in KENYAN_UNIVERSITY_DOMAINS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Your university domain '{email_domain}' is not recognized.",
+        )
+
+    university = db.query(University).filter(
+        University.domain == email_domain,
+        University.is_active.is_(True),
+    ).first()
     if not university:
-        raise HTTPException(status_code=400, detail="Your university is not registered or not active. Please use your personal email to sign up.")
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Your university domain '{email_domain}' is not registered or active. "
+                "Please check your email suffix."
+            ),
+        )
+    if student.university_id != university.id:
+        raise HTTPException(
+            status_code=400,
+            detail="The selected university does not match your email domain.",
+        )
     existing_user = get_user_by_email(db, student.email)
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
-    user_data = {"email": student.email, "password": student.password, "name": student.name, "user_type": "client", "university_id": university.id, "is_verified_student": False, "terms_accepted": False}
+    user_data = {"email": student.email, "password": student.password, "name": student.name, "user_type": "client", "university_id": university.id, "is_verified_student": False, "terms_accepted": True}
     new_user = create_user(db, user_data)
+    new_user.terms_accepted = True
+    new_user.terms_accepted_at = datetime.utcnow()
     token = secrets.token_urlsafe(32)
     verification_token = EmailVerificationToken(user_id=new_user.id, token=token, expires_at=datetime.utcnow() + timedelta(hours=24))
     db.add(verification_token)
@@ -830,19 +1234,6 @@ def student_signup(student: StudentSignupRequest, db=Depends(get_db)):
     return {"access_token": access_token, "token_type": "bearer", "user_type": new_user.user_type}
 
 
-@app.get("/auth/verify-email")
-def verify_email(token: str, db=Depends(get_db)):
-    verification = db.query(EmailVerificationToken).filter(EmailVerificationToken.token == token, EmailVerificationToken.is_used == False).first()
-    if not verification or verification.expires_at < datetime.utcnow():
-        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
-    user = get_user_by_id(db, verification.user_id)
-    if user:
-        set_if_exists(user, "is_verified_student", True)
-        set_if_exists(verification, "is_used", True)
-        db.commit()
-    return {"success": True, "message": "Email verified! You now have access to student pricing."}
-
-
 # =========================
 # USER ROUTES
 # =========================
@@ -866,53 +1257,65 @@ def accept_terms(db=Depends(get_db), current_user=Depends(get_current_user)):
 CACHE_KEY_THERAPISTS_LIST = "mecac:cache:therapists_list"
 THERAPISTS_TTL = 120  # 2 minutes (shorter TTL because new therapists might approve frequently)
 
-@app.get("/users", response_model=list[UserResponse])
+@app.get("/users", response_model=list[PublicTherapistResponse])
 def list_users(
     user_type: str | None = None,
     db=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
     """
-    Lists users. Caches the full list of APPROVED THERAPISTS for public browsing.
-    Other queries hit the DB directly to ensure freshness/security.
+    SEC-06 FIX: Prevents harvesting client emails.
+    - Regular Users (Clients/Therapists): ONLY see Approved Therapists.
+    - Admins: Can see all users if explicitly requested (handled separately or via /admin/users).
     """
     
-    # --- CACHE LOGIC FOR PUBLIC THERAPIST LISTING ---
+    # 1. Security Gate: Non-admins cannot query anything other than 'therapist'
+    if user_type != "therapist" and current_user.user_type != "admin":
+        raise HTTPException(status_code=403, detail="Access denied: Only admins may view full user lists.")
+
+    # 2. Cache Logic for Public Therapist Listing
     if user_type == "therapist":
-        # Check if we have a cached list of approved therapists
         cached_therapists = get_cache(CACHE_KEY_THERAPISTS_LIST)
         
         if cached_therapists is not None:
             logger.debug("Cache HIT for therapists list")
-            # Return the cached JSON-safe objects
-            return [UserResponse(**t) for t in cached_therapists]
+            # Return cached data mapped to Safe Schema
+            return [PublicTherapistResponse(**t) for t in cached_therapists]
 
-    # --- FALLBACK TO DATABASE ---
+    # 3. Database Query (Fallback)
     logger.debug(f"Cache MISS or Non-Cached Query for user_type={user_type}")
     
     query = db.query(User)
 
+    # Filter logic
     if user_type:
         query = query.filter(User.user_type == user_type)
-
+    
+    # CRITICAL SECURITY FILTER: Always exclude unapproved/inactive unless admin
     if user_type == "therapist":
-        query = query.filter(User.verification_status == "approved")
+        query = query.filter(
+            User.verification_status == "approved",
+            User.is_active == True
+        )
+    elif current_user.user_type == "admin":
+        # Admin sees everything, but we still use the Safe Schema for consistency 
+        # OR create a separate Admin endpoint. For now, let's stick to Safe Schema 
+        # to prevent accidental leaks in logs/responses.
+        pass 
 
     results = query.all()
     
-    # Convert SQLAlchemy models to Pydantic-compatible dicts for caching
-    # We do this manually to avoid serialization issues later
+    # 4. Serialize Safely for Caching & Response
     serialized_results = []
     for u in results:
+        # Map to safe fields only: no email, phone, or license path.
         serialized_results.append({
             "id": u.id,
-            "email": u.email,
             "name": u.name,
-            "user_type": u.user_type,
-            "is_active": u.is_active,
+            "bio": getattr(u, "bio", None),
+            "specializations": getattr(u, "specializations", None), # Adjust key if DB uses 'specialty'
+            "hourly_rate": getattr(u, "hourly_rate", None),         # Adjust key if DB uses 'session_rate'
             "profile_photo_url": getattr(u, "profile_photo_url", None),
-            "specialty": getattr(u, "specialty", None),
-            "session_rate": getattr(u, "session_rate", None),
             "rating": getattr(u, "rating", None),
             "university_id": getattr(u, "university_id", None),
             "created_at": u.created_at.isoformat() if u.created_at else None,
@@ -923,8 +1326,8 @@ def list_users(
         set_cache(CACHE_KEY_THERAPISTS_LIST, serialized_results, ttl=THERAPISTS_TTL)
         logger.debug("Saved therapists list to cache")
 
-    return results
-
+    # Return Pydantic Objects directly
+    return [PublicTherapistResponse(**item) for item in serialized_results]
 @app.get("/users/{user_id}", response_model=UserResponse)
 def read_user(user_id: int, db=Depends(get_db), current_user=Depends(get_current_user)):
     user = get_user_by_id(db, user_id)
@@ -941,7 +1344,7 @@ def read_user(user_id: int, db=Depends(get_db), current_user=Depends(get_current
 # UNIVERSITIES
 # =========================
 
-from cache_service import get_cache, set_cache  # Ensure this is imported at top of main.py
+# cache_service already imported at top (line 40)
 
 CACHE_KEY_UNIVERSITIES = "mecac:cache:universities"
 UNIVERSITIES_TTL = 300  # 5 minutes
@@ -1059,24 +1462,76 @@ def therapist_withdrawals(db=Depends(get_db), current_user=Depends(get_current_u
     withdrawals = get_user_withdrawals(db, current_user.id)
     return [serialize_withdrawal(w) for w in withdrawals]
 
+# backend/main.py
+
 @app.post("/therapist/withdraw")
-def therapist_withdraw(amount: float, mpesa_phone: str, db=Depends(get_db), current_user=Depends(get_current_user)):
-    if current_user.user_type != "therapist": raise HTTPException(status_code=403, detail="Only therapists can withdraw earnings")
-    if amount <= 0: raise HTTPException(status_code=400, detail="Amount must be greater than zero")
-    if amount < 500: raise HTTPException(status_code=400, detail="Minimum withdrawal is KSh 500")
-    if not mpesa_phone: raise HTTPException(status_code=400, detail="M-Pesa phone number is required")
+def therapist_withdraw(
+    payload: WithdrawalRequest, # Use Pydantic schema for validation
+    db=Depends(get_db), 
+    current_user=Depends(get_current_user)
+):
+    # 1. Authorization Check
+    if current_user.user_type != "therapist":
+        raise HTTPException(status_code=403, detail="Only therapists can withdraw earnings")
+    
+    amount = payload.amount
+    mpesa_phone = payload.phone_number
+
+    # 2. Business Logic Validation
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be greater than zero")
+    if amount < 500:
+        raise HTTPException(status_code=400, detail="Minimum withdrawal is KSh 500")
+    if not mpesa_phone or len(mpesa_phone) < 9:
+        raise HTTPException(status_code=400, detail="Valid M-Pesa phone number is required")
+
+    # 3. Wallet Balance Check
+    # Assuming get_or_create_wallet returns an object with 'balance' attribute
     wallet = get_or_create_wallet(db, current_user.id)
     balance = float(getattr(wallet, "balance", 0) or 0)
-    if amount > balance: raise HTTPException(status_code=400, detail="Amount exceeds available balance")
-    withdrawal = create_withdrawal(db, current_user.id, amount, mpesa_phone)
-    deduct_from_wallet(db, current_user.id, amount)
-    try: db.commit()
-    except Exception:
-        db.rollback()
-        raise HTTPException(status_code=500, detail="Failed to process withdrawal")
-    create_notification(db, user_id=current_user.id, message=f"Withdrawal request of KSh {amount} submitted to {mpesa_phone}.", type="withdrawal")
-    return {"message": "Withdrawal request submitted.", "withdrawal_id": getattr(withdrawal, "id", None), "amount": amount, "mpesa_phone": mpesa_phone}
+    
+    if amount > balance:
+        raise HTTPException(status_code=400, detail=f"Insufficient funds. Available: KSh {balance:.2f}")
 
+    try:
+        # 4. Create Record & Deduct Balance ATOMICALLY
+        # We do both in one transaction to prevent race conditions
+        
+        # A. Create the withdrawal record
+        withdrawal = create_withdrawal(db, current_user.id, amount, mpesa_phone)
+        
+        # B. Deduct from wallet
+        deduct_from_wallet(db, current_user.id, amount)
+        
+        # C. Commit both changes together
+        db.commit()
+        db.refresh(withdrawal)
+        
+    except Exception as e:
+        db.rollback()
+        print(f"Withdrawal Error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to process withdrawal request")
+
+    # 5. Notification (Non-blocking)
+    try:
+        create_notification(
+            db, 
+            user_id=current_user.id, 
+            message=f"Withdrawal request of KSh {amount} submitted to {mpesa_phone}.", 
+            type="withdrawal"
+        )
+        db.commit() # Commit notification separately so main txn isn't affected by notif failure
+    except Exception as exc:
+        db.rollback()
+        logging.exception("Failed to create withdrawal notification: %s", exc)
+
+    return {
+        "message": "Withdrawal request submitted successfully.",
+        "withdrawal_id": withdrawal.id,
+        "amount": amount,
+        "mpesa_phone": mpesa_phone,
+        "new_balance": balance - amount
+    }
 
 # =========================
 # THERAPIST AVAILABILITY
@@ -1171,12 +1626,46 @@ def get_available_slots(therapist_id: int, date: str, db=Depends(get_db), curren
 
 @app.post("/messages", response_model=MessageResponse)
 def create_chat_message(message: MessageCreate, db=Depends(get_db), current_user=Depends(get_current_user)):
+    logging.getLogger(__name__).debug(
+        "Message request metadata: room_id=%s sender_type=%s user_id=%s user_type=%s",
+        message.room_id,
+        message.sender_type,
+        current_user.id,
+        current_user.user_type,
+    )
+
+    if message.sender_type != current_user.user_type:
+        logging.getLogger(__name__).warning(
+            "Rejected chat message role mismatch: sent=%s authenticated=%s user_id=%s room_id=%s",
+            message.sender_type,
+            current_user.user_type,
+            current_user.id,
+            message.room_id,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Sender role '{message.sender_type}' does not match the "
+                f"authenticated role '{current_user.user_type}'."
+            ),
+        )
+
     booking = get_booking_by_id(db, message.room_id)
-    if not booking or current_user.id not in {booking.client_id, booking.therapist_id}: raise HTTPException(status_code=403, detail="Unauthorized to post in this room")
-    if message.sender_type != current_user.user_type: raise HTTPException(status_code=400, detail="sender_type must match authenticated user")
+    if not booking:
+        raise HTTPException(status_code=404, detail="Room (Booking) not found.")
+    if current_user.id not in {booking.client_id, booking.therapist_id}:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have access to this chat room.",
+        )
+
     clean_content = safe_sanitize(message.content)
-    message.content = clean_content
-    db_message = create_message(db, message.dict())
+    if not clean_content.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+
+    message_data = message.model_dump()
+    message_data["content"] = clean_content
+    db_message = create_message(db, message_data)
     return {"id": db_message.id, "room_id": db_message.room_id, "content": clean_content, "sender_type": db_message.sender_type, "timestamp": db_message.timestamp, "encrypted": True}
 
 @app.get("/messages/{room_id}", response_model=list[MessageResponse])
@@ -1187,89 +1676,187 @@ def read_messages(room_id: int, skip: int = 0, limit: int = 100, db=Depends(get_
     if not booking or current_user.id not in {booking.client_id, booking.therapist_id}: raise HTTPException(status_code=403, detail="Unauthorized to access this room")
     return get_messages_by_room(db, room_id, skip=skip, limit=limit)
 
-
 # =========================
 # BOOKING ROUTES
 # =========================
 
 DEFAULT_SESSION_FEE = 1500
+
 @app.post("/bookings")
+@limiter.limit("10/minute")
 def create_session_booking(
-    booking: BookingCreate, 
+    request: Request,
+    booking_data: BookingCreate, 
     db=Depends(get_db), 
     current_user=Depends(get_current_user)
 ):
-    # 1. Basic Validation
+    """
+    Creates a new session booking with dynamic payment logic.
+    Supports Simulation Mode (No Paybill) and Live Mode (FortPesa/Daraja).
+    """
+    
+    # 1. Basic Validation & Authorization
     if current_user.user_type != "client":
         raise HTTPException(status_code=403, detail="Only clients may book sessions")
     
-    therapist = get_user_by_id(db, booking.therapist_id)
+    therapist = get_user_by_id(db, booking_data.therapist_id)
     if not therapist or therapist.user_type != "therapist":
         raise HTTPException(status_code=404, detail="Therapist not found")
     
     if getattr(therapist, "verification_status", None) != "approved":
         raise HTTPException(status_code=400, detail="This therapist is not yet approved")
 
-    # 2. GET UNIVERSITY CONTEXT (for sponsorship check)
-    university = None
-    if current_user.university_id:
-        university = db.query(University).filter(University.id == current_user.university_id).first()
-
-    # 3. DETERMINE PAYMENT MODE & COST
-    decision = determine_payment_mode(db, current_user, therapist, university)
-    
-    # If blocked (e.g., Tasting Mode ON but payments disabled globally), reject immediately
-    if decision["mode"] == "blocked":
-        raise HTTPException(status_code=503, detail=decision["reason"])
-
-    # 4. PREPARE BOOKING DATA
-    # Use model_dump() to convert Pydantic object to dict safely
-    booking_data = booking.model_dump()
-    
-    # Ensure required fields exist even if optional in schema
-    booking_data["client_id"] = current_user.id
-    booking_data["payment_status"] = "pending"
-    
-    # CRITICAL: Overwrite user-provided amount with backend-calculated cost
-    # This prevents users from setting their own price
-    booking_data["amount"] = decision["cost"]
-    booking_data["payment_mode"] = decision["mode"]
-    
-    # Handle optional fields that might be missing from old schemas
-    if "duration_minutes" not in booking_data:
-        booking_data["duration_minutes"] = 60 # Default to 60 mins
-        
-    if "notes" not in booking_data:
-        booking_data["notes"] = ""
-
-    # 5. CREATE BOOKING IN DB
-    db_booking = create_booking(db, booking_data)
-    
-    # 6. APPLY COUNTERS (Increment free sessions or university pool)
-    # This updates User.free_sessions_used OR University.sponsored_sessions_used
-    apply_payment_decision(db, db_booking, decision)
-
-    # 7. NOTIFICATION & RESPONSE
-    client_name = get_display_name(current_user)
+    # 2. GET PRICE FROM THERAPIST
     try:
-        time_label = booking.scheduled_time.strftime("%B %d at %I:%M %p")
-    except Exception:
-        time_label = str(booking.scheduled_time)
+        therapist_price = float(getattr(therapist, "price", DEFAULT_SESSION_FEE))
+    except (ValueError, TypeError):
+        therapist_price = DEFAULT_SESSION_FEE
+
+    # 3. DETERMINE PAYMENT MODE (Sponsored, Free Quota, University Pool, Paid)
+    decision = determine_payment_mode(db, current_user, therapist_price)
+
+    # Free and sponsored bookings do not need a phone number.
+    phone_number = getattr(current_user, "phone_number", None)
+    if isinstance(phone_number, str):
+        phone_number = phone_number.strip() or None
+    if decision["mode"] == "paid" and not phone_number:
+        raise HTTPException(
+            status_code=400,
+            detail="Please add your phone number to your profile to enable M-Pesa payments.",
+        )
+
+    # 4. CREATE BOOKING OBJECT (Initial State)
+    new_booking = SessionBooking(
+        client_id=current_user.id,
+        therapist_id=booking_data.therapist_id,
+        scheduled_time=booking_data.scheduled_time,
+        duration_minutes=getattr(booking_data, 'duration_minutes', 60),
+        notes=getattr(booking_data, 'notes', ""),
         
-    create_notification(
-        db, 
-        user_id=booking.therapist_id, 
-        message=f"New booking from {client_name} on {time_label}", 
-        type="booking"
+        amount=float(decision["cost"]),       
+        payment_mode=decision["mode"],
+        
+        # Default Status Logic
+        status="confirmed" if decision["mode"] != "paid" else "pending_payment",
+        payment_status="completed" if decision["mode"] != "paid" else "pending",
+        
+        platform_fee=0.0,
+        therapist_earning=0.0,
+        mpesa_checkout_id=None # Will be filled if live payment starts
     )
     
-    return {
-        "booking_id": db_booking.id, 
-        "status": "confirmed",
-        "payment_mode": decision["mode"],
-        "amount_charged": decision["cost"],
-        "message": decision["reason"]
-    }
+    db.add(new_booking)
+    db.flush() # Get ID immediately
+
+    # 5. APPLY COUNTERS (Increment free sessions/university pool)
+    apply_payment_decision(db, current_user, new_booking, decision)
+
+    # 6. HANDLE PAYMENT INITIATION (The Critical Part)
+    if decision["mode"] == "paid":
+        try:
+            # Fetch Platform Config to check if we are in Simulation or Live Mode
+            config = (
+                db.query(PlatformConfig)
+                .filter(PlatformConfig.key == "is_production_mode")
+                .first()
+            )
+            
+            if not config:
+                # Fallback: If no config exists, assume Simulation for safety during dev
+                print(" WARNING: No PlatformConfig found. Falling back to Simulation Mode.")
+                is_live = False
+            else:
+                is_live = str(config.value).lower() == "true"
+
+            if is_live:
+                #  LIVE MODE: Trigger Real STK Push via FortPesa/Daraja
+                print(f" Initiating LIVE STK Push for Booking #{new_booking.id}...")
+                
+                # We need to run this synchronously here or use background task
+                # For simplicity in this block, we call the helper directly
+                payment_result = initiate_mpesa_payment_sync(
+                    db=db,
+                    phone_number=phone_number,
+                    amount=decision["cost"],
+                    reference=f"BK-{new_booking.id}",
+                    description=f"Session with {therapist.name}"
+                )
+
+                if payment_result.get("success"):
+                    # Store Checkout ID for Webhook correlation
+                    new_booking.mpesa_checkout_id = payment_result.get("checkout_id")
+                    new_booking.status = "awaiting_payment"
+                    db.commit()
+                    
+                    return {
+                        "booking_id": new_booking.id,
+                        "status": "awaiting_payment",
+                        "payment_mode": "live_mpessa",
+                        "message": "STK Push sent! Please enter your PIN on your phone.",
+                        "requires_payment": True,
+                        "checkout_id": new_booking.mpesa_checkout_id
+                    }
+                else:
+                    # Payment Initiation Failed
+                    new_booking.status = "payment_failed"
+                    db.commit()
+                    raise HTTPException(
+                        status_code=400, 
+                        detail=f"Payment initiation failed: {payment_result.get('message')}"
+                    )
+            else:
+                # 🟢 SIMULATION MODE: Mock Success (For Testing Without Paybill)
+                print(f"🟢 [SIMULATION] Processing KSh {decision['cost']} for Booking #{new_booking.id}...")
+                
+                # Simulate network delay
+                time.sleep(1) 
+                
+                mock_checkout_id = f"SIMP-{new_booking.id}-{int(time.time())}"
+                new_booking.mpesa_checkout_id = mock_checkout_id
+                new_booking.status = "confirmed" # Auto-confirm in sim mode
+                new_booking.payment_status = "completed"
+                db.commit()
+                
+                return {
+                    "booking_id": new_booking.id,
+                    "status": "confirmed",
+                    "payment_mode": "simulation",
+                    "amount_charged": decision["cost"],
+                    "message": "Simulated Payment Successful. (No real money moved)",
+                    "requires_payment": False
+                }
+
+        except Exception as e:
+            # Rollback booking creation if payment setup crashes
+            db.rollback()
+            print(f" Booking/Payment Error: {e}")
+            raise HTTPException(status_code=500, detail=f"System error processing payment: {e!s}")
+
+    else:
+        # 💸 FREE / SPONSORED PATH
+        # Commit the counters and booking state
+        db.commit()
+        
+        # Notify Therapist (Non-blocking)
+        try:
+            create_notification(
+                db, 
+                user_id=booking_data.therapist_id, 
+                message=f"New booking from {current_user.name} ({decision['mode']})", 
+                type="booking"
+            )
+        except Exception:
+            logging.exception("Failed to notify therapist for booking %s", new_booking.id)
+
+        return {
+            "booking_id": new_booking.id,
+            "status": "confirmed",
+            "payment_mode": decision["mode"],
+            "amount_charged": 0,
+            "message": decision["reason"],
+            "requires_payment": False
+        }
+
 @app.get("/bookings/me")
 def get_my_bookings(db=Depends(get_db), current_user=Depends(get_current_user)):
     bookings = get_bookings_for_user(db, current_user.id)
@@ -1309,23 +1896,49 @@ PLATFORM_COMMISSION_RATE = 0.15
 
 @app.post("/payments/simulate")
 def process_payment(payment: PaymentRequest, db=Depends(get_db), current_user=Depends(get_current_user)):
-    if not is_feature_enabled("payments_enabled"): raise HTTPException(status_code=503, detail="Payments are temporarily unavailable. Sessions are currently free and sponsored.")
+    
+    # 1. Fetch Booking
     booking = get_booking_by_id(db, payment.booking_id)
-    if not booking or booking.client_id != current_user.id: raise HTTPException(status_code=403, detail="Unauthorized booking payment")
-    amount = float(getattr(booking, "amount", 0) or 0)
+    if not booking or booking.client_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Unauthorized booking payment")
+
+    # 2. CHECK IF PAYMENT IS ACTUALLY REQUIRED
+    if booking.payment_mode != "paid":
+        raise HTTPException(
+            status_code=400, 
+            detail=f"This session was covered by '{booking.payment_mode}'. No payment required."
+        )
+    if os.getenv("ENVIRONMENT") != "development":
+        raise HTTPException(
+              status_code=403, 
+              detail="Simulation disabled in production")
+
+    # 3. CHECK GLOBAL TOGGLE (Safety Net)
+    if not is_feature_enabled("payments_enabled"):
+        # This shouldn't happen if logic above worked, but keep it for safety
+        raise HTTPException(status_code=503, detail="Payments are temporarily unavailable.")
+
+    # 4. PROCESS SIMULATED PAYMENT
+    amount = float(booking.amount)
     result = simulate_payment(payment.phone, amount)
+    
     if result.get("success"):
-        set_if_exists(booking, "payment_status", "completed")
+        booking.payment_status = "completed"
+        
+        # Calculate Fees
         platform_fee = int(amount * PLATFORM_COMMISSION_RATE)
         therapist_earning = amount - platform_fee
-        set_if_exists(booking, "platform_fee", platform_fee)
-        set_if_exists(booking, "therapist_earning", therapist_earning)
+        
+        booking.platform_fee = platform_fee
+        booking.therapist_earning = therapist_earning
+        
         add_to_wallet(db, booking.therapist_id, therapist_earning)
         db.commit()
-        create_notification(db, user_id=current_user.id, message=f"Payment of KSh {amount} confirmed. Your session is booked!", type="payment")
-        create_notification(db, user_id=booking.therapist_id, message=f"Payment received! KSh {therapist_earning} has been added to your earnings.", type="payment")
+        
+        create_notification(db, user_id=current_user.id, message=f"Payment of KSh {amount} confirmed.", type="payment")
+        create_notification(db, user_id=booking.therapist_id, message=f"Earning added: KSh {therapist_earning}", type="payment")
+        
     return result
-
 
 # =========================
 # MOOD ROUTES
@@ -1383,14 +1996,22 @@ async def websocket_endpoint(websocket: WebSocket, room_id: int):
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id = payload.get("user_id")
-        if user_id is None: raise JWTError()
+        token_user_type = payload.get("user_type")
+        if user_id is None or token_user_type is None: raise JWTError()
     except JWTError:
         await websocket.close(code=1008)
         return
     db = SessionLocal()
     try:
+        user = get_user_by_id(db, user_id)
         booking = get_booking_by_id(db, room_id)
-        if not booking or user_id not in {booking.client_id, booking.therapist_id}:
+        if (
+            not user
+            or not user.is_active
+            or user.user_type != token_user_type
+            or not booking
+            or user_id not in {booking.client_id, booking.therapist_id}
+        ):
             await websocket.close(code=1008)
             return
     finally: db.close()
@@ -1420,9 +2041,28 @@ def submit_review(review: ReviewCreate, db=Depends(get_db), current_user=Depends
     review_data["client_id"] = current_user.id
     return create_review(db, review_data)
 
-@app.get("/reviews/therapist/{therapist_id}", response_model=list[ReviewResponse])
+@app.get("/reviews/therapist/{therapist_id}", response_model=list[PublicReviewResponse])
 def get_therapist_reviews(therapist_id: int, db=Depends(get_db)):
-    return get_reviews_for_therapist(db, therapist_id)
+    """
+    SEC-07 FIX: Strips client_id from public review responses.
+    """
+    reviews = db.query(Review).filter(
+        Review.therapist_id == therapist_id
+    ).order_by(Review.created_at.desc()).limit(10).all()
+    
+    # Map to Safe Response (Explicitly excluding client_id)
+    safe_reviews = [
+        {
+            "id": r.id,
+            "rating": r.rating,
+            "comment": r.comment,
+            "created_at": r.created_at
+        }
+        for r in reviews
+    ]
+    
+    return safe_reviews
+
 
 @app.get("/reviews/me", response_model=list[ReviewResponse])
 def get_my_reviews(db=Depends(get_db), current_user=Depends(get_current_user)):
@@ -1984,6 +2624,154 @@ Policy: We take security seriously. Please report vulnerabilities responsibly.
     return PlainTextResponse(content=content, media_type="text/plain")
 
 
+
+PAYMENT_MODES = {"simulation", "live", "free_for_all"}
+
+
+def _payment_config_entry(db, key):
+    return db.query(PlatformConfig).filter(PlatformConfig.key == key).first()
+
+
+def _current_payment_mode(db):
+    payments_config = _payment_config_entry(db, "payments_enabled")
+    live_config = _payment_config_entry(db, "is_production_mode")
+    settings_config = (
+        db.query(PlatformConfig)
+        .filter(PlatformConfig.key.is_(None))
+        .order_by(PlatformConfig.id.asc())
+        .first()
+    )
+    mode_config = _payment_config_entry(db, "payment_mode")
+    if payments_config:
+        payments_enabled = str(payments_config.value).strip().lower() == "true"
+    else:
+        payments_enabled = bool(
+            mode_config and mode_config.value in {"simulation", "live"}
+        )
+    is_live = (
+        str(live_config.value).strip().lower() == "true"
+        if live_config
+        else bool(
+            settings_config and settings_config.is_production_mode
+        )
+        or bool(mode_config and mode_config.value == "live")
+    )
+
+    if not payments_enabled:
+        return "free_for_all"
+    return "live" if is_live else "simulation"
+
+
+def _set_payment_config_value(db, key, value, admin_id):
+    config = _payment_config_entry(db, key)
+    if not config:
+        config = PlatformConfig(key=key)
+        db.add(config)
+    config.value = value
+    config.updated_by = admin_id
+    config.updated_at = datetime.utcnow()
+    return config
+
+
+def _get_or_create_payment_settings(db):
+    config = (
+        db.query(PlatformConfig)
+        .filter(PlatformConfig.key.is_(None))
+        .order_by(PlatformConfig.id.asc())
+        .first()
+    )
+    if config:
+        return config
+
+    config = PlatformConfig(is_production_mode=False)
+    db.add(config)
+    db.flush()
+    return config
+
+
+@app.get("/admin/config/payments")
+def get_payment_config(db=Depends(get_db), admin=Depends(require_admin)):
+    config = _get_or_create_payment_settings(db)
+    mode = _current_payment_mode(db)
+    db.commit()
+    db.refresh(config)
+
+    return {
+        "mode": mode,
+        "payments_enabled": mode != "free_for_all",
+        "is_production_mode": mode == "live",
+        "daraja_short_code": config.daraja_short_code,
+        "daraja_env_url": config.daraja_env_url,
+    }
+
+
+@app.put("/admin/config/payments")
+def update_payment_config(
+    payload: PlatformConfigUpdate | None = None,
+    enabled: bool | None = None,
+    db=Depends(get_db),
+    admin=Depends(require_admin),
+):
+    config = _get_or_create_payment_settings(db)
+    current_mode = _current_payment_mode(db)
+    fields_set = payload.model_fields_set if payload else set()
+
+    requested_mode = payload.mode if payload and "mode" in fields_set else None
+    if requested_mode is None:
+        requested_is_production = (
+            payload.is_production_mode
+            if payload and "is_production_mode" in fields_set
+            else None
+        )
+        requested_payments_enabled = None
+        if payload and "payments_enabled" in fields_set:
+            requested_payments_enabled = payload.payments_enabled
+        elif payload and "enabled" in fields_set:
+            requested_payments_enabled = payload.enabled
+        elif enabled is not None:
+            requested_payments_enabled = enabled
+
+        if requested_payments_enabled is False:
+            requested_mode = "free_for_all"
+        elif requested_payments_enabled is True:
+            requested_mode = (
+                "live" if current_mode == "live" else "simulation"
+            )
+        elif requested_is_production is not None:
+            requested_mode = "live" if requested_is_production else "simulation"
+        else:
+            requested_mode = current_mode
+
+    is_live = requested_mode == "live"
+    payments_enabled = requested_mode != "free_for_all"
+    config.is_production_mode = is_live
+    config.updated_by = admin.id
+    config.updated_at = datetime.utcnow()
+
+    if payload:
+        if payload.daraja_short_code is not None:
+            config.daraja_short_code = payload.daraja_short_code
+        if payload.daraja_env_url is not None:
+            config.daraja_env_url = payload.daraja_env_url
+
+    _set_payment_config_value(db, "payment_mode", requested_mode, admin.id)
+    _set_payment_config_value(
+        db, "payments_enabled", str(payments_enabled).lower(), admin.id
+    )
+    _set_payment_config_value(
+        db, "is_production_mode", str(is_live).lower(), admin.id
+    )
+
+    db.commit()
+    db.refresh(config)
+
+    return {
+        "status": "success",
+        "message": f"Payment mode updated to {requested_mode}.",
+        "mode": requested_mode,
+        "payments_enabled": payments_enabled,
+        "is_production_mode": is_live,
+    }
 # =========================
 # INCLUDE ROUTERS & RUN
 # =========================

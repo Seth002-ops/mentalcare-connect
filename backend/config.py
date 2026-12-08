@@ -5,10 +5,29 @@ import secrets
 from cryptography.fernet import Fernet
 
 
+def _load_env_file(path: str = ".env") -> None:
+    """Load KEY=VALUE entries from .env without an extra dependency."""
+    try:
+        with open(path, encoding="utf-8") as env_file:
+            for line in env_file:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+    except OSError:
+        pass
+
+
+_load_env_file()
+
+
 class Settings:
     SECRET_KEY = os.getenv("SECRET_KEY")
     ALGORITHM = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES = 1440  # 24 hours
+
+    RESEND_API_KEY: str | None = None
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 
     SQLALCHEMY_DATABASE_URL = os.getenv("SQLALCHEMY_DATABASE_URL", "sqlite:///./afya_care.db")
     BACKEND_CORS_ORIGINS = [origin.strip() for origin in os.getenv("BACKEND_CORS_ORIGINS", "http://localhost:3000").split(",") if origin.strip()]
@@ -46,5 +65,4 @@ class Settings:
         "rage_rooms_enabled": True,      # Rage room feature
         "university_tier": True,         # University student features
     }
-
 settings = Settings()

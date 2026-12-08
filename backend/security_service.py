@@ -125,7 +125,22 @@ def get_rate_rule(path: str) -> dict[str, int]:
 
 
 def check_rate_limit(ip: str, path: str) -> dict[str, Any]:
+    """
+    SEC-09 FIX: Fails CLOSED on error. 
+    If Redis is down, we block requests to sensitive paths instead of allowing them.
+    """
+    # Define critical paths that MUST have rate limiting
+    CRITICAL_PATHS = ["/auth/login", "/auth/register", "/ai/chat"]
+    
+    # Check if Redis is ready
     if not redis_ready():
+        # If it's a critical auth/AI path, DENY immediately
+        if any(cp in path for cp in CRITICAL_PATHS):
+            logger.warning(f"Redis Down & Critical Path Detected: Blocking {ip} on {path}")
+            return {"allowed": False, "remaining": 0, "limit": 0, "error": "Security service unavailable"}
+        
+        # For non-critical paths (e.g., public browsing), allow but log warning
+        logger.warning("Redis Down: Allowing non-critical request")
         return {"allowed": True, "remaining": None, "limit": None}
     
     rule = get_rate_rule(path)
@@ -139,14 +154,22 @@ def check_rate_limit(ip: str, path: str) -> dict[str, Any]:
         current = redis_client.incr(key)
         if current == 1:
             redis_client.expire(key, window)
+        
         allowed = current <= limit
         remaining = max(limit - current, 0)
+        
+        if not allowed:
+            logger.info(f"Rate Limit Hit: IP={ip}, Path={path}, Count={current}/{limit}")
+            
         return {"allowed": allowed, "remaining": remaining, "limit": limit}
+        
     except Exception as exc:
-        logger.warning("Rate limit check failed for %s: %s", ip, exc)
+        # ✅ SEC-09 FIX: On exception, fail closed for critical paths
+        logger.error(f"Rate limit check failed for {ip}: {exc}")
+        if any(cp in path for cp in CRITICAL_PATHS):
+            return {"allowed": False, "remaining": 0, "limit": 0, "error": "Internal Security Error"}
         return {"allowed": True, "remaining": None, "limit": None}
-
-
+    
 def register_failed_login(
     ip: str, max_attempts: int = 5, window_seconds: int = 300
 ) -> int:

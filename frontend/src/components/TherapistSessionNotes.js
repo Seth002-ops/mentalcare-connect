@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { API_URL } from '../config'; // ✅ ADDED
 import { useToast } from './ToastContext'; // ✅ ADDED
@@ -25,10 +25,7 @@ const TherapistSessionNotes = () => {
     techniques_used: '',
   });
 
-  useEffect(() => { fetchBookings(); }, []);
-  useEffect(() => { if (selectedBookingId) fetchNote(selectedBookingId); }, [selectedBookingId]);
-
-  const fetchBookings = async () => {
+  const fetchBookings = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/bookings/me`, { headers: { Authorization: `Bearer ${token}` } });
@@ -46,9 +43,9 @@ const TherapistSessionNotes = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast]);
 
-  const fetchNote = async (id) => {
+  const fetchNote = useCallback(async (id) => {
     const token = localStorage.getItem('token');
     try {
       // ✅ FIXED: Added API_URL to relative path
@@ -77,7 +74,12 @@ const TherapistSessionNotes = () => {
       console.error('Failed to load note', err);
       addToast('Failed to load existing note.', 'error');
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => { fetchBookings(); }, [fetchBookings]);
+  useEffect(() => {
+    if (selectedBookingId) fetchNote(selectedBookingId);
+  }, [fetchNote, selectedBookingId]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

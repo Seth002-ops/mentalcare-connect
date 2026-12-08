@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { stripEmoji } from '../utils/sanitizeText';
 import { API_URL } from '../config';
-import { useToast } from './ToastContext';
+
+import { sanitizeInput} from '../utils/sanitize'; // ✅ NEW: import sanitizeInput
 
 // ============ ICONS ============
 const IconLeaf = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path></svg>;
@@ -13,7 +14,6 @@ const IconEyeOff = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="n
 
 const Login = ({ onLogin }) => {
   const navigate = useNavigate();
-  const { addToast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,18 +26,26 @@ const Login = ({ onLogin }) => {
     setTimeout(() => setShakeCard(false), 500);
   };
 
-  const handleSubmit = async (e) => {
+const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
     try {
+      // ✅ SANITIZE EMAIL (Strip HTML/Scripts), KEEP PASSWORD RAW (just trim spaces)
+      const cleanEmail = sanitizeInput(email);
+      const cleanPassword = password.trim(); 
+
+      if (!cleanEmail || !cleanPassword) {
+        throw new Error("Email and Password are required");
+      }
+
       const response = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: stripEmoji(email).trim(),
-          password: stripEmoji(password),
+          email: cleanEmail,
+          password: cleanPassword,
         }),
       });
 
@@ -67,18 +75,18 @@ const Login = ({ onLogin }) => {
       localStorage.setItem('token', data.access_token);
 
       // Sync app state, then navigate straight to the dashboard
-      onLogin(data.access_token, data.user_type, email);
+      onLogin(data.access_token, data.user_type, cleanEmail);
       navigate('/dashboard', { replace: true });
       return;
 
     } catch (err) {
       console.error("Login error:", err);
-      setError('Network error. Please try again.');
+      setError('Network error or invalid input. Please try again.');
       triggerShake(); // ✅ shake on network failure
     } finally {
       setLoading(false);
     }
-  };
+};
 
   const styles = {
     container: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundImage: 'url(https://images.pexels.com/photos/32228687/pexels-photo-32228687.jpeg)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', position: 'relative', padding: '2rem' },
@@ -163,6 +171,9 @@ const Login = ({ onLogin }) => {
         <p style={{ textAlign: 'center', marginTop: '1.5rem', color: '#6B7280', fontSize: '0.9rem' }}>
           Don't have an account?{' '}
           <Link to="/signup" className="login-link" style={{ color: '#2E7D32', fontWeight: '600', textDecoration: 'none' }}>Create one</Link>
+          <Link to="/forgot-password" style={{ color: '#2E7D32', textDecoration: 'underline', fontSize: '0.9rem' }}>
+  Forgot Password?
+</Link>
         </p>
       </div>
 

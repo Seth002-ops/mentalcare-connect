@@ -1,16 +1,54 @@
+import re
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
 
 # ============ AUTH & USER SCHEMAS ============
+    # Validate that the name doesn't contain HTML or scripts.
+def validate_strong_password(password: str) -> str:
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if not re.search(r"[A-Z]", password):
+        raise ValueError("Password must contain at least one uppercase letter.")
+    if not re.search(r"[a-z]", password):
+        raise ValueError("Password must contain at least one lowercase letter.")
+    if not re.search(r"\d", password):
+        raise ValueError("Password must contain at least one number.")
+    if not re.search(r"[!@#$%^&*(),.?\":{}|<>]", password):
+        raise ValueError("Password must contain at least one special character (!@#$...).")
+    
+    # Block common weak patterns
+    weak_patterns = ["123456", "password", "qwerty", "admin", "letmein"]
+    if any(p in password.lower() for p in weak_patterns):
+        raise ValueError("Password contains common insecure patterns.")
+        
+    return password
 
+# --- User Creation Schema ---
 class UserCreate(BaseModel):
     email: EmailStr
     password: str
     name: str | None = None
-    user_type: str = "client" 
+    user_type: str = "client"
+    phone_number: str | None = None # Added for M-Pesa readiness
+    terms_accepted: bool = False
 
+    @field_validator('name')
+    @classmethod
+    def sanitize_name(cls, v):
+        if v is None or not v.strip():
+            return None
+        # Block obvious script injections / HTML tags
+        if re.search(r'<script>|javascript:|onerror=|<iframe>', v, re.IGNORECASE):
+            raise ValueError("Invalid characters detected in name (HTML/Script blocked).")
+        return v.strip()
 
+    @field_validator('password')
+    @classmethod
+    def check_password_strength(cls, v):
+        return validate_strong_password(v)
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
@@ -69,14 +107,39 @@ class AdminStatsResponse(BaseModel):
     total_bookings: int = 0
     total_revenue: float = 0.0
 
-
+class PublicReviewResponse(BaseModel):
+    id: int
+    rating: int
+    comment: str | None = None
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
 class StudentSignupRequest(BaseModel):
     email: EmailStr
     password: str
     name: str | None = None
     university_id: int
+    terms_accepted: bool = False
 
+    @field_validator('password')
+    @classmethod
+    def check_password_strength(cls, v):
+        return validate_strong_password(v)
 
+class PublicTherapistResponse(BaseModel):
+    id: int
+    name: str
+    bio: str | None = None
+    specializations: str | None = None # Note: Match your DB column name exactly
+    hourly_rate: float | None = None   # Note: Match your DB column name exactly
+    profile_photo_url: str | None = None
+    rating: float | None = None
+    university_id: int | None = None
+    created_at: datetime | None = None
+    
+    class Config:
+        from_attributes = True
 # ============ THERAPIST SCHEMAS ============
 
 class TherapistProfileUpdate(BaseModel):
@@ -112,9 +175,26 @@ class TherapistVerificationResponse(BaseModel):
 # ============ MESSAGE SCHEMAS ============
 
 class MessageCreate(BaseModel):
-    room_id: int
-    content: str
-    sender_type: str
+    room_id: int = Field(..., gt=0, strict=True, description="Must be a positive integer")
+    content: str = Field(..., min_length=1, max_length=2000)
+    sender_type: Literal["client", "therapist"]
+
+    @field_validator('content')
+    @classmethod
+    def validate_content(cls, v):
+        if not v or len(v.strip()) == 0:
+            raise ValueError("Message cannot be empty")
+        return v.strip()
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "room_id": 123,
+                "content": "Hello doctor",
+                "sender_type": "client",
+            }
+        }
+
 
 
 class MessageResponse(BaseModel):
@@ -138,6 +218,15 @@ class BookingCreate(BaseModel):
     notes: str | None = None     # <--- ADD NOTES IF MISSING (Optional but recommended)
     duration_minutes: int = 60   
 
+    @field_validator('notes')
+    @classmethod
+    def validate_notes(cls, v):
+        if not v:
+            return ""
+        # Strip HTML tags server-side as a second layer
+        clean = re.sub(r'<[^>]*>', '', v)
+        return clean.strip()
+
 class PaymentRequest(BaseModel):
     booking_id: int
     phone: str
@@ -152,6 +241,19 @@ class PaymentResponse(BaseModel):
     amount: float | None = None
 
 
+class PlatformConfigUpdate(BaseModel):
+    mode: Literal["simulation", "live", "free_for_all"] | None = None
+    payments_enabled: bool | None = None
+    is_production_mode: bool | None = None
+    enabled: bool | None = None
+    daraja_short_code: str | None = None
+    daraja_env_url: str | None = None
+
+
+
+class WithdrawalRequest(BaseModel):
+    amount: float
+    phone_number: str
 # ============ MOOD SCHEMAS ============
 
 class MoodEntryCreate(BaseModel):
@@ -339,3 +441,13 @@ class SessionNoteResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class PasswordResetConfirm(BaseModel):
+    token: str
+    uid: int
+    new_password: str
+
+    @field_validator('new_password')
+    @classmethod
+    def check_new_password_strength(cls, v):
+        return validate_strong_password(v)

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import synonym
 from sqlalchemy.sql import func
 
 from database import Base
@@ -24,12 +25,15 @@ class User(Base):
     license_number = Column(String, nullable=True)
     license_document_path = Column(String, nullable=True)
     profile_photo_url = Column(String, nullable=True, default=None)
+    phone_number = Column(String, nullable=True)
     university_id = Column(Integer, ForeignKey("universities.id"), nullable=True)
     is_verified_student = Column(Boolean, default=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     free_sessions_total = Column(Integer, default=3)
     free_sessions_used = Column(Integer, default=0)
+    is_verified = Column(Boolean, default=False) 
+    session_rate = synonym("hourly_rate")
 
 
 class Message(Base):
@@ -47,19 +51,35 @@ class SessionBooking(Base):
     __tablename__ = "session_bookings"
 
     id = Column(Integer, primary_key=True, index=True)
+    
+    # Relationships
     client_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     therapist_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    # Booking Details
     scheduled_time = Column(DateTime(timezone=True), nullable=False)
-    status = Column(String, default="scheduled")
-    amount = Column(Integer, nullable=False)
-    payment_status = Column(String, default="pending")
-    platform_fee = Column(Integer, nullable=True)
-    therapist_earning = Column(Integer, nullable=True)
+    duration_minutes = Column(Integer, default=60) # ✅ ADDED MISSING FIELD
+    notes = Column(String, nullable=True)          # ✅ ADDED MISSING FIELD
+    
+    # Status & Payment
+    status = Column(String, default="scheduled")   # pending, confirmed, completed, cancelled
+    payment_status = Column(String, default="pending") # pending, completed, failed, refunded
+    
+    # Financials (Use Float for precision)
+    amount = Column(Float, nullable=False)         # Total price charged
+    platform_fee = Column(Float, default=0.0)      # Commission kept by Mecac
+    therapist_earning = Column(Float, default=0.0) # Net payout to therapist
+    
+    # Phase 9B Logic Fields
+    payment_mode = Column(String, default="paid")  # sponsored, free_quota, university_pool, paid
+    
+    # Metadata
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Optional Video Room ID
     video_room_id = Column(String, nullable=True)
-    payment_mode = Column(String, default="pending") 
-    # Values: "sponsored", "free_quota", "university_pool", "paid"
-
+    mpesa_checkout_id = Column(String, nullable=True)
 class Review(Base):
     __tablename__ = "reviews"
 
@@ -237,6 +257,7 @@ class University(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
     email_domain = Column(String, nullable=False)
+    domain = synonym("email_domain")
     subscription_tier = Column(String, default="starter")
     subscription_expires = Column(DateTime(timezone=True), nullable=True)
     rage_room_credit_pool = Column(Integer, default=0)
@@ -251,11 +272,24 @@ class EmailVerificationToken(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    token = Column(String, unique=True, nullable=False)
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-    is_used = Column(Boolean, default=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    token = Column(String, unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    
+    # THIS LINE IS LIKELY MISSING IN YOUR MODEL
+    used = Column(Boolean, default=False) 
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now()) 
 
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    token = Column(String, unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False) # Prevent reuse
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
     
 # ============ THERAPIST AVAILABILITY MODEL ============
 class TherapistAvailability(Base):
@@ -322,8 +356,23 @@ class SecurityEvent(Base):
 class PlatformConfig(Base):
     __tablename__ = "platform_config"
 
-    id = Column(Integer, primary_key=True, index=True)
-    key = Column(String, unique=True, index=True, nullable=False)  # e.g., "payments_enabled"
-    value = Column(String, default="")                              # e.g., "true" or "false"
-    updated_by = Column(Integer, nullable=True)                     # Admin ID who changed it
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    id = Column(Integer, primary_key=True)
+    key = Column(String, unique=True, index=True, nullable=True)
+    value = Column(String, nullable=True)
+    updated_by = Column(Integer, nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=True)
+    
+    # General Settings
+    is_production_mode = Column(Boolean, default=False) # False = Simulation, True = Live
+    
+    # FortPesa / Daraja Credentials
+    daraja_consumer_key = Column(String, nullable=True)
+    daraja_consumer_secret = Column(String, nullable=True)
+    daraja_short_code = Column(String, nullable=True) # Your Paybill or Till Number
+    daraja_passkey = Column(String, nullable=True)
+    
+    # Environment URL (Sandbox vs Prod)
+    daraja_env_url = Column(String, default="https://sandbox.safaricom.co.ke") 
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())

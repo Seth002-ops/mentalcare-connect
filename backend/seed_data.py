@@ -86,20 +86,19 @@ def make_user(email, password, user_type, name):
 def seed():
     db = SessionLocal()
     try:
-                # 1. UNIVERSITIES (seeded as INACTIVE - admin activates after payment)
+        # 1. UNIVERSITIES
         added = 0
         for name, domain in UNIVERSITIES:
-            if not db.query(University).filter_by(email_domain=domain).first():
-                uni = University()
-                set_attrs(uni, {
-                    "name": name,
-                    "email_domain": domain,
-                    "is_active": False,
-                })
+            uni = db.query(University).filter_by(email_domain=domain).first()
+            if not uni:
+                uni = University(name=name, email_domain=domain, is_active=True)
                 db.add(uni)
                 added += 1
+            else:
+                uni.name = name
+                uni.is_active = True
         db.commit()
-        print(f"Universities added: {added} (all INACTIVE, awaiting admin approval)")
+        print(f"Universities added: {added}; all seeded universities are active.")
         # 2. ADMIN ACCOUNT (only admin is seeded; all other users register naturally)
         if not db.query(User).filter_by(email="admin@mecac.co.ke").first():
             db.add(make_user("admin@mecac.co.ke", "Admin@123456", "admin", "MECAC Admin"))

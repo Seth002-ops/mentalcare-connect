@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { useToast } from './ToastContext';
+import { API_URL } from '../config';
 
 const LeaveReview = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast();
   
   const { therapist_id, booking_id, therapist_name } = location.state || {};
 
@@ -35,7 +36,7 @@ const LeaveReview = () => {
     const token = localStorage.getItem('token');
 
     try {
-      const response = await fetch('https://mecac-backend.onrender.com/reviews', {
+      const response = await fetch(`${API_URL}/reviews`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

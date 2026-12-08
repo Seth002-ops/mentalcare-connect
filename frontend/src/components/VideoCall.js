@@ -18,7 +18,6 @@ const VideoCall = () => {
   const navigate = useNavigate();
   const { addToast } = useToast();
   
-  const [roomId, setRoomId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [recording, setRecording] = useState(false);
@@ -28,79 +27,18 @@ const VideoCall = () => {
   const apiRef = useRef(null);
   const containerRef = useRef(null);
   const hideTimerRef = useRef(null);
+  const recordingRef = useRef(false);
 
   // Auto-hide controls after 3 seconds of inactivity
   const resetHideTimer = useCallback(() => {
     setControlsVisible(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
-      if (!recording) setControlsVisible(false); // Keep visible if recording
+      if (!recordingRef.current) setControlsVisible(false);
     }, 3000);
-  }, [recording]);
+  }, []);
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    
-    if (!token) {
-      setError('Session expired. Please log in again.');
-      setLoading(false);
-      return;
-    }
-
-    const fetchRoom = async () => {
-      try {
-        const res = await fetch(`${API_URL}/bookings/${bookingId}/video-room`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.detail || 'Not authorized to join this call');
-        }
-        
-        const data = await res.json();
-        setRoomId(data.room_id);
-        loadJitsiScript(data.room_id);
-      } catch (err) {
-        console.error("Video Call Init Error:", err);
-        setError(err.message || 'Could not initialize secure session.');
-        setLoading(false);
-      }
-    };
-
-    fetchRoom();
-
-    // Cleanup on unmount
-    return () => {
-      if (apiRef.current) {
-        try {
-          apiRef.current.executeCommand('hangup');
-          apiRef.current.dispose();
-        } catch (e) {
-          console.warn("Cleanup error", e);
-        }
-      }
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    };
-  }, [bookingId]);
-
-  const loadJitsiScript = (room) => {
-    if (window.JitsiMeetExternalAPI) {
-      initJitsi(room);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://meet.jit.si/external_api.js';
-    script.async = true;
-    script.onload = () => initJitsi(room);
-    script.onerror = () => {
-      setError('Failed to load video engine. Check your internet connection.');
-      setLoading(false);
-    };
-    document.body.appendChild(script);
-  };
-
-  const initJitsi = (room) => {
+  const initJitsi = useCallback((room) => {
     if (!containerRef.current) return;
     
     const domain = 'meet.jit.si';
@@ -150,7 +88,67 @@ const VideoCall = () => {
       setError('Failed to start video call.');
       setLoading(false);
     }
-  };
+  }, [resetHideTimer]);
+
+  const loadJitsiScript = useCallback((room) => {
+    if (window.JitsiMeetExternalAPI) {
+      initJitsi(room);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://meet.jit.si/external_api.js';
+    script.async = true;
+    script.onload = () => initJitsi(room);
+    script.onerror = () => {
+      setError('Failed to load video engine. Check your internet connection.');
+      setLoading(false);
+    };
+    document.body.appendChild(script);
+  }, [initJitsi]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+
+    if (!token) {
+      setError('Session expired. Please log in again.');
+      setLoading(false);
+      return;
+    }
+
+    const fetchRoom = async () => {
+      try {
+        const res = await fetch(`${API_URL}/bookings/${bookingId}/video-room`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || 'Not authorized to join this call');
+        }
+
+        const data = await res.json();
+        loadJitsiScript(data.room_id);
+      } catch (err) {
+        console.error("Video Call Init Error:", err);
+        setError(err.message || 'Could not initialize secure session.');
+        setLoading(false);
+      }
+    };
+
+    fetchRoom();
+
+    return () => {
+      if (apiRef.current) {
+        try {
+          apiRef.current.executeCommand('hangup');
+          apiRef.current.dispose();
+        } catch (e) {
+          console.warn("Cleanup error", e);
+        }
+      }
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [bookingId, loadJitsiScript]);
 
   const handleEndCall = () => {
     if (window.confirm("Are you sure you want to end this session?")) {
@@ -167,12 +165,14 @@ const VideoCall = () => {
     
     if (recording) {
       apiRef.current.executeCommand('stopRecording', 'file');
+      recordingRef.current = false;
       setRecording(false);
       addToast('Recording stopped.', 'info');
     } else {
       // Note: Actual recording requires backend configuration in Jitsi.
       // This simulates the UI state.
       apiRef.current.executeCommand('startRecording', { mode: 'file' });
+      recordingRef.current = true;
       setRecording(true);
       addToast('Recording started. Ensure all participants consent.', 'warning');
     }

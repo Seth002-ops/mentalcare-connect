@@ -69,7 +69,7 @@ const KENYAN_UNIVERSITIES = [
   { name: "University of Kabianga", domain: "kabianga.ac.ke" },
 ];
 
-const Signup = ({ onLogin }) => {
+const Signup = () => {
   const navigate = useNavigate();
   const { addToast } = useToast();
   const [userRole, setUserRole] = useState('client');
@@ -86,7 +86,19 @@ const Signup = ({ onLogin }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [verifySent, setVerifySent] = useState(false);
+  const [agreeToTerms, setAgreeToTerms] = useState(false);
   const [shakeCard, setShakeCard] = useState(false);
+  const [passwordStrength, setPasswordStrength] = useState(0);
+
+  const checkStrength = (pwd) => {
+    let score = 0;
+    if (pwd.length >= 8) score++;
+    if (/[A-Z]/.test(pwd)) score++;
+    if (/[a-z]/.test(pwd)) score++;
+    if (/\d/.test(pwd)) score++;
+    if (/[^A-Za-z0-9]/.test(pwd)) score++;
+    return score;
+  };
 
   useEffect(() => {
     if (userRole === 'student') {
@@ -114,7 +126,9 @@ const Signup = ({ onLogin }) => {
   }, [selectedUni, universities]);
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+    if (name === 'password') setPasswordStrength(checkStrength(value));
     setError('');
   };
 
@@ -139,8 +153,23 @@ const Signup = ({ onLogin }) => {
       triggerShake();
       return;
     }
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (
+      formData.password.length < 8 ||
+      !/[A-Z]/.test(formData.password) ||
+      !/[a-z]/.test(formData.password) ||
+      !/\d/.test(formData.password) ||
+      !/[!@#$%^&*(),.?":{}|<>]/.test(formData.password) ||
+      ['123456', 'password', 'qwerty', 'admin', 'letmein'].some((pattern) =>
+        formData.password.toLowerCase().includes(pattern)
+      )
+    ) {
+      setError('Use at least 8 characters with uppercase and lowercase letters, a number, and a symbol. Avoid common passwords.');
+      triggerShake();
+      return;
+    }
+
+    if (!agreeToTerms) {
+      setError('Please agree to the Terms of Service and Privacy Policy to continue.');
       triggerShake();
       return;
     }
@@ -184,6 +213,7 @@ const Signup = ({ onLogin }) => {
           password: formData.password,
           name: formData.name,
           university_id: activeUni.id,
+          terms_accepted: agreeToTerms,
         };
       } else {
         endpoint = `${API_URL}/auth/register`;
@@ -192,6 +222,7 @@ const Signup = ({ onLogin }) => {
           password: formData.password,
           name: formData.name,
           user_type: userRole,
+          terms_accepted: agreeToTerms,
         };
       }
 
@@ -203,13 +234,8 @@ const Signup = ({ onLogin }) => {
       const data = await res.json();
 
       if (res.ok) {
-        if (userRole === 'student') {
-          setVerifySent(true);
-          addToast('Verification email sent! Check your inbox.', 'success');
-        } else {
-          onLogin(data.access_token, data.user_type, formData.email);
-          return;
-        }
+        setVerifySent(true);
+        addToast('Account created. You can now log in.', 'success');
       } else {
         if (Array.isArray(data.detail)) {
           const errorMsgs = data.detail.map(e => e.msg).join(', ');
@@ -319,14 +345,14 @@ const Signup = ({ onLogin }) => {
             <IconMail />
           </div>
 
-          <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.3rem', fontWeight: '700', color: '#111827' }}>Check Your University Email</h2>
+          <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.3rem', fontWeight: '700', color: '#111827' }}>Account Created</h2>
           <p style={{ color: '#4B5563', fontSize: '0.9rem', lineHeight: 1.6, margin: '0 0 1.5rem' }}>
-            We sent a verification link to <strong>{formData.email}</strong>.<br />
-            Click it to activate your student account, then log in to unlock KSh 100/150/200 pricing.
+            Your account is ready. You can log in now without verifying your email.
+            {userRole === 'student' && ' Student eligibility verification is still needed for student pricing.'}
           </p>
 
           <button
-            onClick={() => navigate('/login')}
+            onClick={() => navigate('/login', { state: { email: formData.email } })}
             className="signup-btn-primary"
             style={{
               width: '100%',
@@ -342,7 +368,7 @@ const Signup = ({ onLogin }) => {
               transition: 'all 0.2s ease',
             }}
           >
-            I've Verified — Go to Login
+            Go to Login
           </button>
 
           <button
@@ -360,7 +386,7 @@ const Signup = ({ onLogin }) => {
               transition: 'all 0.2s ease',
             }}
           >
-            Use a different email
+            Create another account
           </button>
         </div>
 
@@ -538,6 +564,20 @@ const Signup = ({ onLogin }) => {
                     transition: 'all 0.2s ease',
                   }}
                 />
+                  {formData.password && (
+                    <>
+                      <div style={{ marginTop: '5px', height: '4px', background: '#eee', borderRadius: '2px' }}>
+                        <div style={{
+                          width: `${(passwordStrength / 5) * 100}%`,
+                          height: '100%',
+                          background: passwordStrength < 3 ? '#ef4444' : passwordStrength < 5 ? '#f59e0b' : '#10b981',
+                        }} />
+                      </div>
+                      <p style={{ fontSize: '11px', color: passwordStrength < 3 ? '#ef4444' : '#6b7280', margin: '4px 0 0' }}>
+                        {passwordStrength < 3 ? 'Weak: Add numbers & symbols' : passwordStrength < 5 ? 'Fair: Add more variety' : 'Strong'}
+                      </p>
+                    </>
+                  )}
               </div>
 
               {showUniDropdown && (
@@ -712,6 +752,29 @@ const Signup = ({ onLogin }) => {
             />
           </div>
 
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', margin: '0 0 1.25rem', fontSize: '0.82rem', lineHeight: 1.5, color: '#374151' }}>
+            <input
+              type="checkbox"
+              checked={agreeToTerms}
+              onChange={(event) => {
+                setAgreeToTerms(event.target.checked);
+                setError('');
+              }}
+              required
+              style={{ marginTop: '0.2rem', accentColor: '#2E7D32' }}
+            />
+            <span>
+              I agree to the{' '}
+              <Link to="/terms" target="_blank" rel="noopener noreferrer" style={{ color: '#2E7D32', textDecoration: 'underline' }}>
+                Terms of Service
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: '#2E7D32', textDecoration: 'underline' }}>
+                Privacy Policy
+              </Link>.
+            </span>
+          </label>
+
           <button
             type="submit"
             disabled={loading}
@@ -755,7 +818,7 @@ const Signup = ({ onLogin }) => {
         </p>
       </div>
 
-      {/* ✅ ALL CSS ANIMATIONS */}
+      {/* All CSS animations */}
       <style>{`
         @keyframes cardSlideUp {
           from {

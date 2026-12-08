@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import AdminBookings from './AdminBookings';
 import { API_URL } from '../config';
+import { apiFetch } from '../utils/apiHelper';
 import { useToast } from './ToastContext';
 
 // ============ PROFESSIONAL ICONS ============
@@ -123,7 +124,8 @@ const AdminDashboard = ({ logout }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('');
   const [activeTab, setActiveTab] = useState('users');
-  const [tastingMode, setTastingMode] = useState(false); 
+  const [paymentMode, setPaymentMode] = useState('free_for_all');
+  const tastingMode = paymentMode === 'free_for_all';
   const [loadingConfig, setLoadingConfig] = useState(true);
 
   const initialLoadedRef = useRef(false);
@@ -200,14 +202,12 @@ const AdminDashboard = ({ logout }) => {
         return;
       }
 
-      const headers = { Authorization: `Bearer ${token}` };
-
       // Fetch Stats, Users, Pending Therapists, AND Payment Config simultaneously
       const [statsRes, usersRes, pendingRes, configRes] = await Promise.allSettled([
-        fetch(`${API_URL}/admin/stats`, { headers }),
-        fetch(`${API_URL}/admin/users`, { headers }),
-        fetch(`${API_URL}/admin/therapists/pending`, { headers }),
-        fetch(`${API_URL}/admin/config/payments`, { headers }), // ✅ NEW FETCH
+        apiFetch(`${API_URL}/admin/stats`),
+        apiFetch(`${API_URL}/admin/users`),
+        apiFetch(`${API_URL}/admin/therapists/pending`),
+        apiFetch(`${API_URL}/admin/config/payments`),
       ]);
 
       let hadError = false;
@@ -215,38 +215,46 @@ const AdminDashboard = ({ logout }) => {
       // Handle Stats
       if (statsRes.status === 'fulfilled' && statsRes.value.ok) {
         setStats(await statsRes.value.json());
-      } else {
+      } else if (localStorage.getItem('token')) {
         hadError = true;
       }
 
       // Handle Users
       if (usersRes.status === 'fulfilled' && usersRes.value.ok) {
         setUsers(await usersRes.value.json());
-      } else {
+      } else if (localStorage.getItem('token')) {
         hadError = true;
       }
 
       // Handle Pending Therapists
       if (pendingRes.status === 'fulfilled' && pendingRes.value.ok) {
         setPendingTherapists(await pendingRes.value.json());
-      } else {
+      } else if (localStorage.getItem('token')) {
         hadError = true;
       }
 
-      // ✅ HANDLE PAYMENT CONFIG (NEW LOGIC)
       if (configRes.status === 'fulfilled' && configRes.value.ok) {
         const data = await configRes.value.json();
-        // Assuming backend returns { payments_enabled: boolean/string }
-        // If payments_enabled is FALSE, Tasting Mode is TRUE
-        const isEnabled = data.payments_enabled === true || data.payments_enabled === "true";
-        setTastingMode(!isEnabled); 
+        if (['simulation', 'live', 'free_for_all'].includes(data.mode)) {
+          setPaymentMode(data.mode);
+        } else {
+          const paymentsEnabled =
+            data.payments_enabled === true || data.payments_enabled === 'true';
+          const isProductionMode =
+            data.is_production_mode === true || data.is_production_mode === 'true';
+          setPaymentMode(
+            !paymentsEnabled ? 'free_for_all' : isProductionMode ? 'live' : 'simulation'
+          );
+        }
       } else {
-        // Default to OFF (Live Payments) if config fails to load, for safety
-        setTastingMode(false);
-        console.warn("Failed to load payment config");
+        setPaymentMode('free_for_all');
+        if (localStorage.getItem('token')) {
+          console.warn('Failed to load payment config');
+          hadError = true;
+        }
       }
 
-      if (hadError) {
+      if (hadError && localStorage.getItem('token')) {
         addToast('Some admin data could not be loaded.', 'error');
       }
 
@@ -307,36 +315,37 @@ const AdminDashboard = ({ logout }) => {
   };
 
     // ✅ ADD THIS HANDLER FUNCTION
-  const handleToggleTastingMode = async () => {
-    const newState = !tastingMode;
-    const token = localStorage.getItem('token');
-    
-    // Optimistic UI Update
-    setTastingMode(newState);
-    setLoadingConfig(true); // Show spinner while saving
-    
+  const handlePaymentModeChange = async (nextMode) => {
+    const previousMode = paymentMode;
+    setPaymentMode(nextMode);
+    setLoadingConfig(true);
+
     try {
-      // Send opposite value to backend: 
-      // If Tasting Mode is ON (newState=true), Payments Enabled should be FALSE
-      const res = await fetch(`${API_URL}/admin/config/payments`, {
+      const res = await apiFetch(`${API_URL}/admin/config/payments`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}` 
         },
-        body: JSON.stringify({ enabled: !newState }) 
+        body: JSON.stringify({ mode: nextMode }),
       });
 
-      if (!res.ok) throw new Error('Failed to update config');
-      
-      addToast(
-        newState ? 'Tasting Mode ENABLED. All sessions are now free.' : 'Live Payments RESTORED.', 
-        newState ? 'warning' : 'success'
-      );
-    } catch (err) {
-      // Revert on failure
-      setTastingMode(!newState);
-      addToast('Failed to toggle mode. Please try again.', 'error');
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'Failed to update payment mode.');
+      }
+
+      setPaymentMode(data.mode || nextMode);
+      const modeLabels = {
+        free_for_all: 'Free for all',
+        simulation: 'Simulation',
+        live: 'Live payments',
+      };
+      addToast(`Payment mode set to ${modeLabels[data.mode || nextMode]}.`, 'success');
+    } catch (error) {
+      setPaymentMode(previousMode);
+      if (localStorage.getItem('token')) {
+        addToast(error.message || 'Failed to update payment mode.', 'error');
+      }
     } finally {
       setLoadingConfig(false);
     }
@@ -757,41 +766,36 @@ const AdminDashboard = ({ logout }) => {
               Platform Payment Mode
             </div>
             <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>
-              {tastingMode 
-                ? 'ACTIVE: Investors & Demo users get FREE access.' 
-                : 'LIVE: Real M-Pesa payments required.'}
+              {paymentMode === 'free_for_all'
+                ? 'All sessions are free; M-Pesa is not requested.'
+                : paymentMode === 'simulation'
+                  ? 'Test payments are simulated; no money is moved.'
+                  : 'Live M-Pesa payments are enabled.'}
             </div>
           </div>
 
-          <button
-            onClick={handleToggleTastingMode}
+          <select
+            value={paymentMode}
+            onChange={(event) => handlePaymentModeChange(event.target.value)}
             disabled={loadingConfig}
             style={{
-              position: 'relative',
-              width: '52px',
-              height: '28px',
-              borderRadius: '999px',
-              backgroundColor: tastingMode ? '#F59E0B' : '#D1D5DB',
-              border: 'none',
+              minWidth: '150px',
+              padding: '0.65rem 2rem 0.65rem 0.8rem',
+              border: '1px solid #D1D5DB',
+              borderRadius: '8px',
+              background: 'white',
+              color: '#1F2937',
+              fontSize: '0.85rem',
+              fontWeight: '600',
               cursor: loadingConfig ? 'wait' : 'pointer',
-              transition: 'background-color 0.3s ease',
               flexShrink: 0,
-              marginLeft: '1rem'
             }}
-            aria-label="Toggle Tasting Mode"
+            aria-label="Platform payment mode"
           >
-            <span style={{
-              position: 'absolute',
-              top: '2px',
-              left: tastingMode ? '26px' : '2px',
-              width: '24px',
-              height: '24px',
-              borderRadius: '50%',
-              backgroundColor: 'white',
-              boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-              transition: 'left 0.3s cubic-bezier(0.4, 0.0, 0.2, 1)'
-            }} />
-          </button>
+            <option value="free_for_all">Free for all</option>
+            <option value="simulation">Simulation</option>
+            <option value="live">Live payments</option>
+          </select>
         </div>
 
         {/* Management Cards */}
@@ -810,47 +814,6 @@ const AdminDashboard = ({ logout }) => {
           </div>
           <span style={{ color: '#9CA3AF' }}><IconArrowRight /></span>
         </div>
-        {/* Inside AdminDashboard.js render method */}
-
-<div style={styles.card}>
-  <h3>Platform Settings</h3>
-  
-  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 0', borderBottom: '1px solid #eee' }}>
-    <div>
-      <strong>Tasting Mode</strong>
-      <p className="small text-gray">When ON, all bookings are free (Sponsored).</p>
-    </div>
-    
-    {/* Simple Toggle Button */}
-    <button 
-      onClick={async () => {
-        const newState = !tastingMode; // Assume tastingMode is state
-        
-        // Call API
-        const token = localStorage.getItem('token');
-        await fetch(`${API_URL}/admin/config/payments?enabled=${newState}`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        setTastingMode(newState);
-        addToast(`Tasting Mode ${newState ? 'ENABLED' : 'DISABLED'}`, 'info');
-      }}
-      style={{
-        padding: '0.5rem 1rem',
-        borderRadius: '8px',
-        border: 'none',
-        background: tastingMode ? '#DC2626' : '#2E7D32', // Red if OFF (Paid), Green if ON (Free)? Or vice versa. Let's say Green=Active/Free
-        color: 'white',
-        cursor: 'pointer',
-        fontWeight: 'bold'
-      }}
-    >
-      {tastingMode ? 'ACTIVE (FREE)' : 'INACTIVE (PAID)'}
-    </button>
-  </div>
-</div>
-
         <div
           className="admin-action-card"
           style={styles.managementCard}

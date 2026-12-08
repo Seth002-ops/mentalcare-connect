@@ -6,7 +6,16 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from config import settings
-from models import AiChatHistory, Message, MoodEntry, Notification, Review, SessionBooking, User
+from models import (
+    AiChatHistory,
+    Message,
+    MoodEntry,
+    Notification,
+    Review,
+    SessionBooking,
+    User,
+    Withdrawal,
+)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 cipher_suite = Fernet(settings.ENCRYPTION_KEY)
@@ -311,14 +320,24 @@ def get_wallet(db: Session, user_id: int):
     return get_or_create_wallet(db, user_id)
 
 
-# ============ WITHDRAWAL CRUD ============
-def create_withdrawal(db: Session, withdrawal: dict):
-    db_withdrawal = Withdrawal(**withdrawal)
-    db.add(db_withdrawal)
-    db.commit()
-    db.refresh(db_withdrawal)
-    return db_withdrawal
-
+def create_withdrawal(db: Session, user_id: int, amount: float, phone_number: str):
+    """
+    Creates a new withdrawal record.
+    Note: Does NOT deduct from wallet here. That happens in the route/service layer
+    to allow for atomic transactions if needed.
+    """
+    new_withdrawal = Withdrawal(
+        user_id=user_id,
+        amount_requested=float(amount), # Ensure float conversion
+        mpesa_phone=phone_number,
+        status="pending",
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow()
+    )
+    
+    db.add(new_withdrawal)
+    db.flush() # Get ID without committing yet
+    return new_withdrawal
 
 def get_user_withdrawals(db: Session, user_id: int):
     return db.query(Withdrawal).filter(

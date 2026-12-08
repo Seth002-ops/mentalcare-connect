@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
-  LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, 
+  Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend, AreaChart, Area 
 } from 'recharts';
 import { API_URL } from '../config'; // ✅ FIXED: Using centralized config
@@ -84,13 +84,9 @@ const AdminAnalyticsPage = () => {
   const [days, setDays] = useState(30);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchData();
-  }, [days]);
-
-  const fetchData = async () => {
-    if (!refreshing) setLoading(true);
-    else setRefreshing(true);
+  const fetchData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     
     const token = localStorage.getItem('token');
     try {
@@ -114,7 +110,11 @@ const AdminAnalyticsPage = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [addToast, days]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   // ===== Calculate totals & insights efficiently =====
   const metrics = useMemo(() => {
@@ -208,7 +208,7 @@ const AdminAnalyticsPage = () => {
           
           <div className="aa-header-actions">
             <button 
-              onClick={() => { setRefreshing(true); fetchData(); }}
+              onClick={() => fetchData(true)}
               className="aa-refresh-btn"
               disabled={refreshing}
               title="Refresh Data"

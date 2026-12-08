@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { API_URL } from '../config';
 import { useToast } from './ToastContext'; // ✅ ADDED
 
@@ -20,7 +20,7 @@ const AdminRageRooms = () => {
   });
   const [pkgForm, setPkgForm] = useState({ room_id: '', name: '', description: '', duration_minutes: 30, price: 1500, tier: 'standard' });
 
-  const fetchRooms = async () => {
+  const fetchRooms = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/rage-rooms`, { headers: { Authorization: `Bearer ${token}` } });
@@ -31,9 +31,9 @@ const AdminRageRooms = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast]);
 
-  useEffect(() => { fetchRooms(); }, []);
+  useEffect(() => { fetchRooms(); }, [fetchRooms]);
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 

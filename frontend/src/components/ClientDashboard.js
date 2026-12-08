@@ -359,9 +359,8 @@ const DashboardSkeleton = () => (
   </div>
 );
 
-// ✅ ADD THIS FUNCTION INSIDE ClientDashboard COMPONENT
 const openAICompanion = () => {
-  // Dispatch a custom event that AICompanionWidget listens for
+  // Notify the application-level AI chat sidebar to open.
   window.dispatchEvent(new CustomEvent('open-ai-companion'));
 };
 // ============ TEMP BRAND MARK ============
@@ -756,7 +755,7 @@ const ClientDashboard = ({ logout }) => {
   { title: 'Book a Session', desc: 'Schedule online therapy', to: '/booking', icon: <IconCalendar /> },
   //  Changed to use a special action key instead of a URL
   { title: 'AI Companion', desc: 'Talk anytime, 24/7', action: 'open_ai', icon: <IconBot /> }, 
-  { title: 'Messages', desc: 'Check secure chat', action: 'open_ai', icon: <IconMessage /> },   
+  { title: 'Messages', desc: 'Check secure chat', to: '/messages', icon: <IconMessage /> },
 ];
 
   const upcomingSession = useMemo(() => {

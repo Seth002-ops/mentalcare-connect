@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { API_URL } from '../config'; // ✅ ADDED
@@ -24,11 +24,7 @@ const TherapistProfile = () => {
     bio: '',
   });
 
-  useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
       // ✅ FIXED: Using API_URL
@@ -51,7 +47,11 @@ const TherapistProfile = () => {
       console.error('Failed to load profile', err);
       addToast('Network error. Could not load profile.', 'error');
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
 
   const handlePhotoClick = () => fileInputRef.current?.click();
 

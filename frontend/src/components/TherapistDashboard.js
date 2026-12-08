@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { API_URL } from '../config';
 import NotificationBell from './NotificationBell';
@@ -128,11 +128,7 @@ const TherapistDashboard = ({ logout }) => {
   const [soapError, setSoapError] = useState('');
   const [soapCopied, setSoapCopied] = useState(false);
 
-  useEffect(() => {
-    loadDashboard();
-  }, []);
-
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     const token = localStorage.getItem('token');
 
     if (!token) {
@@ -187,7 +183,11 @@ const TherapistDashboard = ({ logout }) => {
     }
 
     setLoading(false);
-  };
+  }, [addToast, logout]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   const refreshEarnings = async () => {
     const token = localStorage.getItem('token');

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from '../config';
 import { useToast } from './ToastContext'; // ✅ ADDED
@@ -28,11 +28,7 @@ const TherapistAvailability = () => {
   const [saving, setSaving] = useState(false);
   // ✅ REMOVED: const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    fetchAvailability();
-  }, []);
-
-  const fetchAvailability = async () => {
+  const fetchAvailability = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/therapist/availability`, {
@@ -58,7 +54,11 @@ const TherapistAvailability = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchAvailability();
+  }, [fetchAvailability]);
 
   const handleDayToggle = (dayId) => {
     setSchedule(prev => {

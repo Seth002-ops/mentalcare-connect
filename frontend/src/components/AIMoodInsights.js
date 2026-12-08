@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { API_URL } from '../config';
 
 const AIMoodInsights = ({ userToken, onBookSession }) => {
@@ -9,11 +9,24 @@ const AIMoodInsights = ({ userToken, onBookSession }) => {
   const [bookingResult, setBookingResult] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    fetchInsights();
-  }, []);
+  const fetchRecommendation = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/ai/client/recommend-therapist`, {
+        headers: { Authorization: `Bearer ${userToken}` },
+      });
 
-  const fetchInsights = async () => {
+      if (res.ok) {
+        const data = await res.json();
+        setRecommendation(data);
+      } else {
+        console.error('Failed to fetch therapist recommendation');
+      }
+    } catch (err) {
+      console.error('Failed to fetch therapist recommendation', err);
+    }
+  }, [userToken]);
+
+  const fetchInsights = useCallback(async () => {
     try {
       const res = await fetch(`${API_URL}/ai/client/insights`, {
         headers: { Authorization: `Bearer ${userToken}` },
@@ -27,10 +40,9 @@ const AIMoodInsights = ({ userToken, onBookSession }) => {
           fetchRecommendation();
         }
       } else {
-        // FIX: Safely extract error message
-        const errorMsg = Array.isArray(data.detail) 
-          ? data.detail.map(e => e.msg).join(', ') 
-          : (data.detail || 'Unable to load insights');
+        const errorMsg = Array.isArray(data.detail)
+          ? data.detail.map((e) => e.msg).join(', ')
+          : data.detail || 'Unable to load insights';
         setError(errorMsg);
       }
     } catch (err) {
@@ -39,24 +51,11 @@ const AIMoodInsights = ({ userToken, onBookSession }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [fetchRecommendation, userToken]);
 
-  const fetchRecommendation = async () => {
-    try {
-      const res = await fetch(`${API_URL}/ai/client/recommend-therapist`, {
-        headers: { Authorization: `Bearer ${userToken}` },
-      });
-      
-      if (res.ok) {
-        const data = await res.json();
-        setRecommendation(data);
-      } else {
-        console.error('Failed to fetch therapist recommendation');
-      }
-    } catch (err) {
-      console.error('Failed to fetch therapist recommendation', err);
-    }
-  };
+  useEffect(() => {
+    fetchInsights();
+  }, [fetchInsights]);
 
   const handleOneClickBooking = async () => {
     if (!recommendation?.therapist) return;

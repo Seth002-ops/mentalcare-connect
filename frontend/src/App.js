@@ -17,7 +17,6 @@ import TherapistProfile from './components/TherapistProfile';
 import TermsOfService from './components/TermsOfService';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import Services from './components/Services';
-import TermsAcceptance from './components/TermsAcceptance';
 import LeaveReview from './components/LeaveReview';
 import TherapistRegistration from './components/TherapistRegistration';
 import TherapistPendingPage from './components/TherapistPendingPage';
@@ -32,16 +31,20 @@ import AdminSecurityHub from './components/AdminSecurityHub';
 import TherapistAvailability from './components/TherapistAvailability';
 import VideoCall from './components/VideoCall';
 import AdminAnalyticsPage from './components/AdminAnalyticsPage';
-import AICompanionWidget from './components/AICompanionWidget';
+import AiChatSidebar from './components/AiChatSidebar';
+import MessagesPage from './pages/MessagesPage';
 import AdminRageRooms from './components/AdminRageRooms';
 import { ToastProvider } from './components/ToastContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import { API_URL } from './config';
+import ForgotPassword from './components/ForgotPassword';
+import ResetPassword from './components/ResetPassword';
+import { apiFetch } from './utils/apiHelper';
 
 const App = () => {
   const [user, setUser] = useState(null);
   const [userType, setUserType] = useState(null);
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showAi, setShowAi] = useState(false);
   const [profileComplete, setProfileComplete] = useState(true);
   const [verificationStatus, setVerificationStatus] = useState('approved');
   const [loadingUser, setLoadingUser] = useState(true);
@@ -58,14 +61,10 @@ const App = () => {
       setUserType(storedType);
 
       // Fetch latest user data to sync terms/status
-      fetch(`${API_URL}/users/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+      apiFetch(`${API_URL}/users/me`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (data) {
-            setTermsAccepted(data.terms_accepted || false);
-
             if (storedType === 'therapist') {
               setVerificationStatus(data.verification_status || 'incomplete');
               setProfileComplete(!!data.specializations);
@@ -88,13 +87,10 @@ const App = () => {
     setUser({ email, token });
     setUserType(type);
 
-    fetch(`${API_URL}/users/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    apiFetch(`${API_URL}/users/me`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {
-          setTermsAccepted(data.terms_accepted || false);
           if (type === 'therapist') {
             setVerificationStatus(data.verification_status || 'incomplete');
             setProfileComplete(!!data.specializations);
@@ -117,18 +113,34 @@ const App = () => {
     localStorage.removeItem('email');
     setUser(null);
     setUserType(null);
-    setTermsAccepted(false);
+    setShowAi(false);
     setProfileComplete(true);
     setVerificationStatus('approved');
-  };
-
-  const handleTermsAccepted = () => {
-    setTermsAccepted(true);
   };
 
   const handleProfileComplete = () => {
     setProfileComplete(true);
   };
+
+  useEffect(() => {
+    const openAiChat = () => setShowAi(true);
+    window.addEventListener('open-ai-companion', openAiChat);
+    return () => window.removeEventListener('open-ai-companion', openAiChat);
+  }, []);
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      setUser(null);
+      setUserType(null);
+      setShowAi(false);
+      setProfileComplete(true);
+      setVerificationStatus('approved');
+      setLoadingAfterLogin(false);
+    };
+
+    window.addEventListener('auth:expired', handleAuthExpired);
+    return () => window.removeEventListener('auth:expired', handleAuthExpired);
+  }, []);
 
   // Loading Screen
   if (loadingUser || loadingAfterLogin) {
@@ -152,7 +164,7 @@ const App = () => {
   return (
     <ErrorBoundary>
       <ToastProvider>
-        {/* ✅ ADDED FUTURE FLAGS TO SILENCE WARNINGS */}
+        {/* Router future flags */}
         <Router future={{ 
           v7_startTransition: true, 
           v7_relativeSplatPath: true 
@@ -177,28 +189,16 @@ const App = () => {
               />
               <Route
   path="/signup"
-  element={<Signup onLogin={login} />} 
+  element={<Signup />}
 />
               
               {/* STATIC INFO PAGES */}
               <Route path="/verify-email" element={<VerifyEmail />} />
               <Route path="/terms" element={<TermsOfService />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/privacy" element={<PrivacyPolicy />} />
               <Route path="/services" element={<Services />} />
-
-              {/* ==================== TERMS GATE ==================== */}
-              <Route
-                path="/terms-acceptance"
-                element={
-                  !user ? (
-                    <Navigate to="/login" replace />
-                  ) : termsAccepted ? (
-                    <Navigate to="/dashboard" replace />
-                  ) : (
-                    <TermsAcceptance onAccept={handleTermsAccepted} />
-                  )
-                }
-              />
 
               {/* ==================== THERAPIST ONBOARDING ==================== */}
               <Route
@@ -230,8 +230,6 @@ const App = () => {
                 element={
                   !user ? (
                     <Navigate to="/login" replace />
-                  ) : !termsAccepted ? (
-                    <Navigate to="/terms-acceptance" replace />
                   ) : userType === 'therapist' && verificationStatus === 'incomplete' ? (
                     <Navigate to="/therapist-register" replace />
                   ) : userType === 'therapist' && (verificationStatus === 'pending' || verificationStatus === 'rejected') ? (
@@ -254,6 +252,16 @@ const App = () => {
                 element={
                   user && userType === 'client' ? (
                     <BrowseTherapists />
+                  ) : (
+                    <Navigate to="/login" replace />
+                  )
+                }
+              />
+              <Route
+                path="/messages"
+                element={
+                  user && (userType === 'client' || userType === 'therapist') ? (
+                    <MessagesPage user={user} userType={userType} />
                   ) : (
                     <Navigate to="/login" replace />
                   )
@@ -473,9 +481,34 @@ const App = () => {
               />
             </Routes>
 
-            {/* AI COMPANION WIDGET */}
             {user && (userType === 'client' || userType === 'therapist') && (
-              <AICompanionWidget userType={userType} />
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowAi((open) => !open)}
+                  aria-label={showAi ? 'Close AI support chat' : 'Open AI support chat'}
+                  title="AI support"
+                  style={{
+                    position: 'fixed',
+                    right: '1rem',
+                    bottom: '1rem',
+                    width: '48px',
+                    height: '48px',
+                    borderRadius: '50%',
+                    border: 0,
+                    background: '#2E7D32',
+                    color: 'white',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: 'pointer',
+                    zIndex: 1001,
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.2)',
+                  }}
+                >
+                  <span aria-hidden="true" style={{ fontSize: '1.2rem', fontWeight: 700 }}>AI</span>
+                </button>
+                <AiChatSidebar isOpen={showAi} onClose={() => setShowAi(false)} />
+              </>
             )}
           </div>
         </Router>

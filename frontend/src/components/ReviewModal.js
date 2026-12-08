@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { API_URL } from '../config';
 
 const ReviewModal = ({ booking, onClose, onSubmitted }) => {
   const [rating, setRating] = useState(0);
@@ -17,7 +18,7 @@ const ReviewModal = ({ booking, onClose, onSubmitted }) => {
     const token = localStorage.getItem('token');
 
     try {
-      const res = await fetch('https://mecac-backend.onrender.com/reviews', {
+      const res = await fetch(`${API_URL}/reviews`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({

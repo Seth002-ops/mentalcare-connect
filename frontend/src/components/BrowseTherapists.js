@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useToast } from './ToastContext';
+import { API_URL } from '../config';
 
 const BrowseTherapists = () => {
   const { addToast } = useToast();
@@ -14,7 +15,7 @@ const BrowseTherapists = () => {
     const fetchTherapists = async () => {
       const token = localStorage.getItem('token');
       try {
-        const response = await fetch('https://mecac-backend.onrender.com/users?user_type=therapist', {
+        const response = await fetch(`${API_URL}/users?user_type=therapist`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (response.ok) {
@@ -32,7 +33,7 @@ const BrowseTherapists = () => {
       }
     };
     fetchTherapists();
-  }, []);
+  }, [addToast]);
 
   useEffect(() => {
     if (searchQuery.trim() === '') {
