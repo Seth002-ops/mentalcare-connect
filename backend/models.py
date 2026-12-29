@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import synonym
+from sqlalchemy.orm import relationship, synonym
 from sqlalchemy.sql import func
 
 from database import Base
@@ -80,6 +80,10 @@ class SessionBooking(Base):
     # Optional Video Room ID
     video_room_id = Column(String, nullable=True)
     mpesa_checkout_id = Column(String, nullable=True)
+
+    client = relationship("User", foreign_keys=[client_id], lazy="joined")
+    therapist = relationship("User", foreign_keys=[therapist_id], lazy="joined")
+
 class Review(Base):
     __tablename__ = "reviews"
 

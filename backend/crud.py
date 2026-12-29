@@ -3,7 +3,7 @@ from datetime import datetime
 from cryptography.fernet import Fernet
 from passlib.context import CryptContext
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from config import settings
 from models import (
@@ -34,9 +34,13 @@ def get_booking_by_id(db: Session, booking_id: int):
 
 
 def get_bookings_for_user(db: Session, user_id: int):
-    return db.query(SessionBooking).filter(
-        (SessionBooking.client_id == user_id) | (SessionBooking.therapist_id == user_id)
-    ).order_by(SessionBooking.scheduled_time.asc()).all()
+    return (
+        db.query(SessionBooking)
+        .options(joinedload(SessionBooking.client), joinedload(SessionBooking.therapist))
+        .filter((SessionBooking.client_id == user_id) | (SessionBooking.therapist_id == user_id))
+        .order_by(SessionBooking.scheduled_time.asc())
+        .all()
+    )
 
 
 def create_user(db: Session, user: dict):

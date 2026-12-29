@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from importlib import import_module
-from time import time
+import time
 
 import uvicorn
 from dotenv import load_dotenv
@@ -336,17 +336,6 @@ app = FastAPI(
 app.mount("/uploads", StaticFiles(directory=UPLOAD_ROOT), name="uploads")
 
 
-@app.middleware("http")
-async def auth_and_security_middleware(request: Request, call_next):
-    # ... your existing logic ...
-    response = await call_next(request)
-    
-    # CRITICAL: If an exception occurs, ensure CORS headers are still present?
-    # Actually, FastAPI's CORSMiddleware handles OPTIONS preflight automatically.
-    # But if your custom middleware raises an HTTPException BEFORE reaching the route,
-    # the response might miss CORS headers if not handled carefully.
-    
-    return response
 # =========================
 # RATE LIMITING
 # =========================
@@ -545,7 +534,7 @@ def initiate_mpesa_payment_sync(
         return {"success": False, "message": f"M-Pesa request failed: {exc}"}
 
 def check_login_lockout(ip: str) -> bool:
-    now = time()
+    now = time.time()
     login_attempts[ip] = [
         (timestamp, attempts)
         for timestamp, attempts in login_attempts[ip]
@@ -556,7 +545,7 @@ def check_login_lockout(ip: str) -> bool:
 
 
 def record_failed_attempt(ip: str):
-    login_attempts[ip].append((time(), 1))
+    login_attempts[ip].append((time.time(), 1))
 
 
 def clear_attempts(ip: str):
@@ -661,6 +650,31 @@ def log_security_event_from_request(
         db.close()
 
 
+CORS_ALLOWED_ORIGINS = {
+    "http://localhost:3000",
+    "https://mentalcare-connect-zdfn.vercel.app",
+}
+
+
+import re
+
+_RENDER_ORIGIN_RE = re.compile(r"^https://[a-zA-Z0-9-]+\.onrender\.com$")
+
+
+def _early_exit_cors_headers(request: Request) -> dict:
+    origin = request.headers.get("origin")
+    headers = {}
+    allowed = origin in CORS_ALLOWED_ORIGINS or bool(
+        origin and _RENDER_ORIGIN_RE.match(origin)
+    )
+    if allowed and origin:
+        headers["access-control-allow-origin"] = origin
+        headers["access-control-allow-credentials"] = "true"
+        headers["access-control-allow-methods"] = "*"
+        headers["access-control-allow-headers"] = "*"
+    return headers
+
+
 @app.middleware("http")
 async def auth_and_security_middleware(request: Request, call_next):
     path = request.url.path
@@ -689,6 +703,7 @@ async def auth_and_security_middleware(request: Request, call_next):
         return JSONResponse(
             status_code=403,
             content={"detail": "Access denied. Your IP has been blocked."},
+            headers=_early_exit_cors_headers(request),
         )
 
     # 2. Rate limit non-exempt paths
@@ -706,6 +721,7 @@ async def auth_and_security_middleware(request: Request, call_next):
             return JSONResponse(
                 status_code=429,
                 content={"detail": "Too many requests. Please slow down."},
+                headers=_early_exit_cors_headers(request),
             )
 
     # 3. JWT Authentication Check
@@ -716,6 +732,7 @@ async def auth_and_security_middleware(request: Request, call_next):
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Authentication required"},
+                headers=_early_exit_cors_headers(request),
             )
 
         token = auth_header.split(" ", 1)[1]
@@ -730,6 +747,7 @@ async def auth_and_security_middleware(request: Request, call_next):
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Invalid or expired token"},
+                headers=_early_exit_cors_headers(request),
             )
 
     response = await call_next(request)
@@ -745,6 +763,7 @@ app.add_middleware(
         "http://localhost:3000",
         "https://mentalcare-connect-zdfn.vercel.app",
     ],
+    allow_origin_regex=r"https://.*\.onrender\.com",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -1712,6 +1731,10 @@ def create_session_booking(
     except (ValueError, TypeError):
         therapist_price = DEFAULT_SESSION_FEE
 
+    # Determine if we are in live (production) mode
+    _config = db.query(PlatformConfig).first()
+    is_live = bool(getattr(_config, "is_production_mode", False)) if _config else False
+
     # 3. DETERMINE PAYMENT MODE (Sponsored, Free Quota, University Pool, Paid)
     decision = determine_payment_mode(db, current_user, therapist_price)
 
@@ -1719,7 +1742,7 @@ def create_session_booking(
     phone_number = getattr(current_user, "phone_number", None)
     if isinstance(phone_number, str):
         phone_number = phone_number.strip() or None
-    if decision["mode"] == "paid" and not phone_number:
+    if decision["mode"] == "paid" and is_live and not phone_number:
         raise HTTPException(
             status_code=400,
             detail="Please add your phone number to your profile to enable M-Pesa payments.",
@@ -1754,20 +1777,7 @@ def create_session_booking(
     # 6. HANDLE PAYMENT INITIATION (The Critical Part)
     if decision["mode"] == "paid":
         try:
-            # Fetch Platform Config to check if we are in Simulation or Live Mode
-            config = (
-                db.query(PlatformConfig)
-                .filter(PlatformConfig.key == "is_production_mode")
-                .first()
-            )
-            
-            if not config:
-                # Fallback: If no config exists, assume Simulation for safety during dev
-                print(" WARNING: No PlatformConfig found. Falling back to Simulation Mode.")
-                is_live = False
-            else:
-                is_live = str(config.value).lower() == "true"
-
+            # is_live already determined above
             if is_live:
                 #  LIVE MODE: Trigger Real STK Push via FortPesa/Daraja
                 print(f" Initiating LIVE STK Push for Booking #{new_booking.id}...")
@@ -1862,8 +1872,8 @@ def get_my_bookings(db=Depends(get_db), current_user=Depends(get_current_user)):
     bookings = get_bookings_for_user(db, current_user.id)
     result = []
     for booking in bookings:
-        client = get_user_by_id(db, booking.client_id)
-        therapist = get_user_by_id(db, booking.therapist_id)
+        client = getattr(booking, "client", None)
+        therapist = getattr(booking, "therapist", None)
         result.append({"id": booking.id, "client_id": booking.client_id, "therapist_id": booking.therapist_id, "scheduled_time": booking.scheduled_time, "status": booking.status, "amount": booking.amount, "payment_status": booking.payment_status, "platform_fee": getattr(booking, "platform_fee", 0), "therapist_earning": getattr(booking, "therapist_earning", 0), "client_name": get_display_name(client), "therapist_name": get_display_name(therapist)})
     return result
 
