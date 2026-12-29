@@ -81,8 +81,8 @@ class SessionBooking(Base):
     video_room_id = Column(String, nullable=True)
     mpesa_checkout_id = Column(String, nullable=True)
 
-    client = relationship("User", foreign_keys=[client_id], lazy="joined")
-    therapist = relationship("User", foreign_keys=[therapist_id], lazy="joined")
+    client = relationship("User", foreign_keys=[client_id])
+    therapist = relationship("User", foreign_keys=[therapist_id])
 
 class Review(Base):
     __tablename__ = "reviews"

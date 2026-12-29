@@ -655,9 +655,6 @@ CORS_ALLOWED_ORIGINS = {
     "https://mentalcare-connect-zdfn.vercel.app",
 }
 
-
-import re
-
 _RENDER_ORIGIN_RE = re.compile(r"^https://[a-zA-Z0-9-]+\.onrender\.com$")
 
 
@@ -665,7 +662,7 @@ def _early_exit_cors_headers(request: Request) -> dict:
     origin = request.headers.get("origin")
     headers = {}
     allowed = origin in CORS_ALLOWED_ORIGINS or bool(
-        origin and _RENDER_ORIGIN_RE.match(origin)
+        origin and _RENDER_ORIGIN_RE.fullmatch(origin)
     )
     if allowed and origin:
         headers["access-control-allow-origin"] = origin
