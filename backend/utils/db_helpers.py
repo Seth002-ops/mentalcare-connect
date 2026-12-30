@@ -58,6 +58,12 @@ def create_with_columns(model, data: dict):
 
 def ensure_schema():
     """Run all schema migrations. Call this during app startup."""
+    # platform_config columns
+    add_column_if_missing("platform_config", "key", "TEXT")
+    add_column_if_missing("platform_config", "value", "TEXT")
+    add_column_if_missing("platform_config", "updated_by", "INTEGER")
+    add_column_if_missing("platform_config", "updated_at", "DATETIME")
+
     # Existing migrations
     add_column_if_missing("rage_rooms", "image_url", "TEXT")
     add_column_if_missing("session_bookings", "video_room_id", "TEXT")
