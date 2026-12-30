@@ -33,6 +33,8 @@ import VideoCall from './components/VideoCall';
 import AdminAnalyticsPage from './components/AdminAnalyticsPage';
 import AiChatSidebar from './components/AiChatSidebar';
 import MessagesPage from './pages/MessagesPage';
+import PeerCircle from './components/PeerCircle';
+import ListeningTraining from './components/ListeningTraining';
 import AdminRageRooms from './components/AdminRageRooms';
 import { ToastProvider } from './components/ToastContext';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -252,6 +254,26 @@ const App = () => {
                 element={
                   user && userType === 'client' ? (
                     <BrowseTherapists />
+                  ) : (
+                    <Navigate to="/login" replace />
+                  )
+                }
+              />
+              <Route
+                path="/circles"
+                element={
+                  user ? (
+                    <PeerCircle />
+                  ) : (
+                    <Navigate to="/login" replace />
+                  )
+                }
+              />
+              <Route
+                path="/training"
+                element={
+                  user ? (
+                    <ListeningTraining />
                   ) : (
                     <Navigate to="/login" replace />
                   )

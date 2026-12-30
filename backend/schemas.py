@@ -498,3 +498,20 @@ class NotificationConfigUpdate(BaseModel):
     sms_provider: Literal["none", "africastalking", "twilio"] | None = None
     fallback_email: str | None = None
     fallback_phone: str | None = None
+
+
+# ============ PEER SUPPORT CIRCLES SCHEMAS ============
+class CircleMessageCreate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator('content')
+    @classmethod
+    def validate_content(cls, v):
+        clean = (v or '').strip()
+        if not clean:
+            raise ValueError("Message cannot be empty")
+        return clean
+
+
+class TrainingSubmit(BaseModel):
+    answers: dict[str, str] = Field(default_factory=dict)

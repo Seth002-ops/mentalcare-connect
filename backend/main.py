@@ -74,6 +74,10 @@ from models import (
     EmailVerificationToken,
     MoodEntry,
     PasswordResetToken,
+    PeerCircle,
+    PeerCircleMember,
+    PeerCircleMessage,
+    PeerCircleTraining,
     PlatformConfig,
     PlatformWithdrawal,
     RageRoom,
@@ -141,6 +145,11 @@ except Exception:  # pragma: no cover
     stop_crisis_scheduler = None
     is_crisis_scheduler_running = None
 
+# Optional Peer Support Circles helpers.
+try:
+    from services import peer_circles
+except Exception:  # pragma: no cover
+    peer_circles = None
 
 
 import resend
@@ -210,6 +219,7 @@ from schemas import (
     AiChatHistoryResponse,
     AlertResolveRequest,
     BookingCreate,
+    CircleMessageCreate,
     CrisisAlertResponse,
     CrisisAlertUpdate,
     MessageCreate,
@@ -227,6 +237,7 @@ from schemas import (
     SessionNoteCreate,
     SessionNoteResponse,
     StudentSignupRequest,
+    TrainingSubmit,
     TherapistProfileUpdate,
     TherapistVerificationResponse,
     UniversityCreate,
@@ -1767,6 +1778,321 @@ def read_messages(room_id: int, skip: int = 0, limit: int = 100, db=Depends(get_
     booking = get_booking_by_id(db, room_id)
     if not booking or current_user.id not in {booking.client_id, booking.therapist_id}: raise HTTPException(status_code=403, detail="Unauthorized to access this room")
     return get_messages_by_room(db, room_id, skip=skip, limit=limit)
+
+
+# =========================
+# PEER SUPPORT CIRCLES ROUTES
+# =========================
+
+def _as_utc(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _circle_mute_state(member):
+    if member is None:
+        return False, None
+    muted_until = _as_utc(member.muted_until)
+    now = datetime.now(timezone.utc)
+    if muted_until and muted_until > now:
+        return True, muted_until
+    return False, None
+
+
+def _get_circle_for_user(db, circle_id: int, current_user):
+    circle = (
+        db.query(PeerCircle)
+        .filter(PeerCircle.id == circle_id, PeerCircle.is_active == True)  # noqa: E712
+        .first()
+    )
+    if not circle or circle.university_id != getattr(current_user, "university_id", None):
+        raise HTTPException(status_code=404, detail="Circle not found for your university")
+    return circle
+
+
+@app.get("/circles/training/quiz")
+def get_listening_training_quiz(current_user=Depends(get_current_user)):
+    if peer_circles is None:
+        raise HTTPException(status_code=503, detail="Peer circles are not available")
+    questions = peer_circles.public_quiz()
+    return {
+        "questions": questions,
+        "total_questions": len(questions),
+        "pass_score": peer_circles.TRAINING_PASS_SCORE,
+        "training_url": peer_circles.TRAINING_URL,
+    }
+
+
+@app.post("/circles/training/submit")
+def submit_listening_training(payload: TrainingSubmit, db=Depends(get_db), current_user=Depends(get_current_user)):
+    if peer_circles is None:
+        raise HTTPException(status_code=503, detail="Peer circles are not available")
+    score, passed, total = peer_circles.grade_quiz(payload.answers)
+    training = (
+        db.query(PeerCircleTraining)
+        .filter(PeerCircleTraining.user_id == current_user.id)
+        .first()
+    )
+    if not training:
+        training = PeerCircleTraining(user_id=current_user.id, attempts=0)
+        db.add(training)
+    training.attempts = (training.attempts or 0) + 1
+    training.score = score
+    training.total_questions = total
+    if passed:
+        training.passed = True
+        if training.completed_at is None:
+            training.completed_at = datetime.now(timezone.utc)
+    db.commit()
+    logger.info(
+        "CIRCLE TRAINING: user %s scored %s/%s (passed=%s).",
+        current_user.id,
+        score,
+        total,
+        bool(training.passed),
+    )
+    return {
+        "passed": bool(training.passed),
+        "score": score,
+        "total": total,
+        "passed_this_attempt": bool(passed),
+        "training_url": peer_circles.TRAINING_URL,
+    }
+
+
+@app.get("/circles")
+def list_peer_circles(db=Depends(get_db), current_user=Depends(get_current_user)):
+    if peer_circles is None:
+        raise HTTPException(status_code=503, detail="Peer circles are not available")
+    university_id = getattr(current_user, "university_id", None)
+    if not university_id:
+        return []
+    circles = (
+        db.query(PeerCircle)
+        .filter(PeerCircle.university_id == university_id, PeerCircle.is_active == True)  # noqa: E712
+        .order_by(PeerCircle.name.asc())
+        .all()
+    )
+    training = (
+        db.query(PeerCircleTraining)
+        .filter(PeerCircleTraining.user_id == current_user.id)
+        .first()
+    )
+    training_passed = bool(training and training.passed)
+    memberships = {
+        member.circle_id: member
+        for member in db.query(PeerCircleMember)
+        .filter(PeerCircleMember.user_id == current_user.id)
+        .all()
+    }
+    circle_ids = [circle.id for circle in circles]
+    counts = {}
+    if circle_ids:
+        counts = dict(
+            db.query(PeerCircleMember.circle_id, func.count(PeerCircleMember.id))
+            .filter(PeerCircleMember.circle_id.in_(circle_ids))
+            .group_by(PeerCircleMember.circle_id)
+            .all()
+        )
+    result = []
+    for circle in circles:
+        member = memberships.get(circle.id)
+        is_muted, muted_until = _circle_mute_state(member)
+        result.append(
+            {
+                "id": circle.id,
+                "university_id": circle.university_id,
+                "name": circle.name,
+                "description": circle.description,
+                "member_count": int(counts.get(circle.id, 0)),
+                "is_member": member is not None,
+                "is_muted": is_muted,
+                "muted_until": muted_until,
+                "training_passed": training_passed,
+            }
+        )
+    return result
+
+
+@app.post("/circles/{circle_id}/join")
+def join_peer_circle(circle_id: int, db=Depends(get_db), current_user=Depends(get_current_user)):
+    if peer_circles is None:
+        raise HTTPException(status_code=503, detail="Peer circles are not available")
+    circle = _get_circle_for_user(db, circle_id, current_user)
+    training = (
+        db.query(PeerCircleTraining)
+        .filter(PeerCircleTraining.user_id == current_user.id)
+        .first()
+    )
+    if not training or not training.passed:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Complete Listening Training before joining a circle.",
+                "training_url": peer_circles.TRAINING_URL,
+            },
+        )
+    member = (
+        db.query(PeerCircleMember)
+        .filter(
+            PeerCircleMember.circle_id == circle.id,
+            PeerCircleMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not member:
+        member = PeerCircleMember(circle_id=circle.id, user_id=current_user.id, role="member")
+        db.add(member)
+        db.commit()
+        logger.info("CIRCLE: user %s joined circle %s.", current_user.id, circle.id)
+    return {"message": "Joined circle", "circle_id": circle.id, "joined": True}
+
+
+@app.get("/circles/{circle_id}/messages")
+def list_peer_circle_messages(circle_id: int, db=Depends(get_db), current_user=Depends(get_current_user)):
+    if peer_circles is None:
+        raise HTTPException(status_code=503, detail="Peer circles are not available")
+    circle = _get_circle_for_user(db, circle_id, current_user)
+    member = (
+        db.query(PeerCircleMember)
+        .filter(
+            PeerCircleMember.circle_id == circle.id,
+            PeerCircleMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    is_muted, muted_until = _circle_mute_state(member)
+    rows = (
+        db.query(PeerCircleMessage)
+        .filter(PeerCircleMessage.circle_id == circle.id)
+        .order_by(PeerCircleMessage.id.desc())
+        .limit(100)
+        .all()
+    )
+    rows.reverse()
+    user_ids = {row.user_id for row in rows}
+    names = {}
+    if user_ids:
+        names = {
+            user.id: (user.name or "Member")
+            for user in db.query(User).filter(User.id.in_(user_ids)).all()
+        }
+    messages = [
+        {
+            "id": row.id,
+            "circle_id": row.circle_id,
+            "user_id": row.user_id,
+            "author_name": names.get(row.user_id, "Member"),
+            "content": peer_circles.decrypt_content(row.content, row.is_encrypted),
+            "flagged": bool(row.flagged),
+            "created_at": row.created_at,
+        }
+        for row in rows
+    ]
+    return {
+        "circle_id": circle.id,
+        "is_member": member is not None,
+        "is_muted": is_muted,
+        "muted_until": muted_until,
+        "messages": messages,
+    }
+
+
+@app.post("/circles/{circle_id}/messages")
+def post_peer_circle_message(
+    circle_id: int,
+    payload: CircleMessageCreate,
+    db=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    if peer_circles is None:
+        raise HTTPException(status_code=503, detail="Peer circles are not available")
+    circle = _get_circle_for_user(db, circle_id, current_user)
+    member = (
+        db.query(PeerCircleMember)
+        .filter(
+            PeerCircleMember.circle_id == circle.id,
+            PeerCircleMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=403, detail="Join this circle before posting.")
+
+    is_muted, muted_until = _circle_mute_state(member)
+    if is_muted:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "You are muted for breaking the circle rules.",
+                "muted_until": muted_until.isoformat(),
+            },
+        )
+
+    clean_content = safe_sanitize(payload.content).strip()
+    if not clean_content:
+        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+
+    scan = peer_circles.scan_message(clean_content)
+    if scan["toxic"]:
+        member.muted_until = datetime.now(timezone.utc) + timedelta(hours=peer_circles.MUTE_HOURS)
+        db.commit()
+        logger.warning(
+            "CIRCLE MODERATION: toxic message rejected (circle %s, user %s); user muted for %s hours.",
+            circle.id,
+            current_user.id,
+            peer_circles.MUTE_HOURS,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": (
+                    "Message rejected: toxic language is not allowed. "
+                    f"You are muted for {peer_circles.MUTE_HOURS} hours."
+                ),
+                "muted_until": _as_utc(member.muted_until).isoformat(),
+            },
+        )
+
+    flagged = False
+    alert_id = None
+    if scan["categories"]:
+        alert = peer_circles.create_circle_crisis_alert(
+            db,
+            current_user,
+            scan["categories"],
+            scan["masked_excerpt"],
+            scan["content_hash"],
+        )
+        flagged = True
+        alert_id = alert.id
+
+    row = PeerCircleMessage(
+        circle_id=circle.id,
+        user_id=current_user.id,
+        content=peer_circles.encrypt_content(clean_content),
+        is_encrypted=True,
+        content_hash=scan["content_hash"],
+        flagged=flagged,
+        alert_id=alert_id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {
+        "id": row.id,
+        "circle_id": row.circle_id,
+        "user_id": row.user_id,
+        "author_name": current_user.name or "Member",
+        "content": clean_content,
+        "flagged": bool(row.flagged),
+        "alert_id": row.alert_id,
+        "created_at": row.created_at,
+    }
+
 
 # =========================
 # BOOKING ROUTES
