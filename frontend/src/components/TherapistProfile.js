@@ -22,6 +22,7 @@ const TherapistProfile = () => {
     hourly_rate: '',
     languages: '',
     bio: '',
+    license_body: '',
   });
 
   const fetchProfile = useCallback(async () => {
@@ -39,6 +40,7 @@ const TherapistProfile = () => {
           hourly_rate: data.hourly_rate ?? '',
           languages: data.languages || '',
           bio: data.bio || '',
+          license_body: data.license_body || '',
         });
       } else {
         addToast('Failed to load profile.', 'error');
@@ -114,6 +116,7 @@ const TherapistProfile = () => {
           hourly_rate: form.hourly_rate === '' ? null : Number(form.hourly_rate),
           languages: form.languages,
           bio: form.bio,
+          license_body: form.license_body,
         }),
       });
 
@@ -249,6 +252,11 @@ const TherapistProfile = () => {
           <div style={{ marginBottom: '1rem' }}>
             <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: '600', fontSize: '0.85rem', color: '#374151' }}>Languages</label>
             <input className="profile-input" type="text" name="languages" value={form.languages} onChange={handleChange} placeholder="e.g., English, Swahili" style={{ width: '100%', padding: '0.7rem', border: '1px solid #D1D5DB', borderRadius: '10px', fontSize: '0.95rem', boxSizing: 'border-box', outline: 'none', transition: 'all 0.2s ease' }} />
+          </div>
+
+          <div style={{ marginBottom: '1rem' }}>
+            <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: '600', fontSize: '0.85rem', color: '#374151' }}>License Body</label>
+            <input className="profile-input" type="text" name="license_body" value={form.license_body} onChange={handleChange} placeholder="e.g., KCPA, NCK" style={{ width: '100%', padding: '0.7rem', border: '1px solid #D1D5DB', borderRadius: '10px', fontSize: '0.95rem', boxSizing: 'border-box', outline: 'none', transition: 'all 0.2s ease' }} />
           </div>
 
           <div style={{ marginBottom: '1.5rem' }}>

@@ -159,7 +159,21 @@ const BrowseTherapists = () => {
                     {therapist.name || therapist.email.split('@')[0]}
                   </div>
                   <div style={styles.email}>{therapist.email}</div>
-                  <div style={styles.badge}>Licensed Therapist</div>
+                  {therapist.is_verified ? (
+                    <div style={{ ...styles.badge, background: '#E8F5E9', color: '#1B5E20' }}>Verified Professional</div>
+                  ) : (
+                    <div style={{ ...styles.badge, background: '#FEF3C7', color: '#92400E' }}>Pending Verification</div>
+                  )}
+                  {therapist.license_body && (
+                    <div style={{ fontSize: '0.8rem', color: '#6B7280', marginBottom: '0.75rem' }}>
+                      License: {therapist.license_body}
+                    </div>
+                  )}
+                  {therapist.bio && (
+                    <div style={{ fontSize: '0.85rem', color: '#4B5563', marginBottom: '1rem', lineHeight: '1.5' }}>
+                      {therapist.bio.length > 120 ? `${therapist.bio.slice(0, 120)}...` : therapist.bio}
+                    </div>
+                  )}
                 </Link>
 
                 <button

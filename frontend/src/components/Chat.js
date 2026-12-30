@@ -21,7 +21,8 @@ const getTokenUserType = (token) => {
     if (!encodedPayload) return null;
     const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
     const paddedBase64 = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-    const userType = JSON.parse(atob(paddedBase64)).user_type;
+    const payload = JSON.parse(atob(paddedBase64));
+    const userType = payload.user_type || payload.role;
     return userType === 'client' || userType === 'therapist' ? userType : null;
   } catch {
     return null;

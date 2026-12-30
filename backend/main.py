@@ -36,9 +36,10 @@ from jose.exceptions import JWTError
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from cache_service import delete_cache, get_cache, set_cache
+from redis_client import is_redis_available
 
 try:
     from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -340,9 +341,20 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_ROOT), name="uploads")
 # RATE LIMITING
 # =========================
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(
+    key_func=get_remote_address,
+    enabled=bool(is_redis_available()),
+)
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+if is_redis_available():
+    logger.info("Redis Connected for Rate Limiting")
+else:
+    logger.warning("Redis unavailable. Rate limiting is DISABLED (Fail-Open).")
+
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(status_code=429, content={"detail": "Too many requests. Try again later."})
+
+app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
 
 # =========================
@@ -759,6 +771,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "https://mentalcare-connect-zdfn.vercel.app",
+        "https://mecac-backend.onrender.com",
     ],
     allow_origin_regex=r"https://.*\.onrender\.com",
     allow_credentials=True,
@@ -1319,6 +1332,8 @@ def list_users(
         # to prevent accidental leaks in logs/responses.
         pass 
 
+    if user_type == "therapist":
+        query = query.options(selectinload(User.reviews))
     results = query.all()
     
     # 4. Serialize Safely for Caching & Response
@@ -1332,7 +1347,13 @@ def list_users(
             "specializations": getattr(u, "specializations", None), # Adjust key if DB uses 'specialty'
             "hourly_rate": getattr(u, "hourly_rate", None),         # Adjust key if DB uses 'session_rate'
             "profile_photo_url": getattr(u, "profile_photo_url", None),
-            "rating": getattr(u, "rating", None),
+            "is_verified": getattr(u, "is_verified", False),
+            "license_body": getattr(u, "license_body", None),
+            "rating": round(
+                sum(review.rating for review in getattr(u, "reviews", []))
+                / len(getattr(u, "reviews", [])),
+                2,
+            ) if getattr(u, "reviews", []) else None,
             "university_id": getattr(u, "university_id", None),
             "created_at": u.created_at.isoformat() if u.created_at else None,
         })
@@ -1774,7 +1795,6 @@ def create_session_booking(
     # 6. HANDLE PAYMENT INITIATION (The Critical Part)
     if decision["mode"] == "paid":
         try:
-            # is_live already determined above
             if is_live:
                 #  LIVE MODE: Trigger Real STK Push via FortPesa/Daraja
                 print(f" Initiating LIVE STK Push for Booking #{new_booking.id}...")
@@ -1866,11 +1886,23 @@ def create_session_booking(
 
 @app.get("/bookings/me")
 def get_my_bookings(db=Depends(get_db), current_user=Depends(get_current_user)):
-    bookings = get_bookings_for_user(db, current_user.id)
+    bookings = (
+        db.query(SessionBooking)
+        .options(
+            joinedload(SessionBooking.client),
+            joinedload(SessionBooking.therapist),
+        )
+        .filter(
+            (SessionBooking.client_id == current_user.id)
+            | (SessionBooking.therapist_id == current_user.id)
+        )
+        .order_by(SessionBooking.scheduled_time.asc())
+        .all()
+    )
     result = []
     for booking in bookings:
-        client = getattr(booking, "client", None)
-        therapist = getattr(booking, "therapist", None)
+        client = booking.client
+        therapist = booking.therapist
         result.append({"id": booking.id, "client_id": booking.client_id, "therapist_id": booking.therapist_id, "scheduled_time": booking.scheduled_time, "status": booking.status, "amount": booking.amount, "payment_status": booking.payment_status, "platform_fee": getattr(booking, "platform_fee", 0), "therapist_earning": getattr(booking, "therapist_earning", 0), "client_name": get_display_name(client), "therapist_name": get_display_name(therapist)})
     return result
 
@@ -2150,6 +2182,17 @@ def admin_toggle_user(user_id: int, db=Depends(get_db), admin=Depends(require_ad
     user = toggle_user_active(db, user_id)
     if not user: raise HTTPException(status_code=404, detail="User not found")
     return {"message": f"User {'activated' if user.is_active else 'deactivated'} successfully", "user_id": user.id, "is_active": user.is_active}
+
+@app.patch("/admin/users/{user_id}/verify")
+def admin_verify_user(user_id: int, db=Depends(get_db), admin=Depends(require_admin)):
+    user = get_user_by_id(db, user_id)
+    if not user: raise HTTPException(status_code=404, detail="User not found")
+    user.is_verified = not bool(getattr(user, "is_verified", False))
+    db.commit()
+    db.refresh(user)
+    if getattr(user, "user_type", None) == "therapist":
+        delete_cache("mecac:cache:therapists_list")
+    return {"message": f"User {'verified' if user.is_verified else 'unverified'} successfully", "user_id": user.id, "is_verified": user.is_verified}
 
 @app.get("/admin/export/users")
 def admin_export_users(db=Depends(get_db), admin=Depends(require_admin)):

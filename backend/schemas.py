@@ -74,6 +74,8 @@ class UserResponse(BaseModel):
     experience_years: int | None = None
     hourly_rate: float | None = None
     license_number: str | None = None
+    license_body: str | None = None
+    is_verified: bool | None = None
     profile_photo_url: str | None = None
     languages: str | None = None
     rating: float | None = None
@@ -95,6 +97,8 @@ class AdminUserResponse(BaseModel):
     verification_status: str | None = None
     university_id: int | None = None
     is_verified_student: bool | None = None
+    is_verified: bool | None = None
+    license_body: str | None = None
 
     class Config:
         from_attributes = True
@@ -135,6 +139,8 @@ class PublicTherapistResponse(BaseModel):
     hourly_rate: float | None = None   # Note: Match your DB column name exactly
     profile_photo_url: str | None = None
     rating: float | None = None
+    is_verified: bool | None = None
+    license_body: str | None = None
     university_id: int | None = None
     created_at: datetime | None = None
     
@@ -149,6 +155,7 @@ class TherapistProfileUpdate(BaseModel):
     experience_years: int | None = None
     hourly_rate: float | None = None
     license_number: str | None = None
+    license_body: str | None = None
     languages: str | None = None
 
 
@@ -163,7 +170,9 @@ class TherapistVerificationResponse(BaseModel):
     experience_years: int | None = None
     hourly_rate: float | None = None
     license_number: str | None = None
+    license_body: str | None = None
     license_document_path: str | None = None
+    is_verified: bool | None = None
     languages: str | None = None
     profile_photo_url: str | None = None
     created_at: datetime | None = None

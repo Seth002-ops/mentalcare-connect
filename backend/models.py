@@ -23,6 +23,7 @@ class User(Base):
     experience_years = Column(Integer, nullable=True)
     hourly_rate = Column(Integer, nullable=True)
     license_number = Column(String, nullable=True)
+    license_body = Column(String, nullable=True)
     license_document_path = Column(String, nullable=True)
     profile_photo_url = Column(String, nullable=True, default=None)
     phone_number = Column(String, nullable=True)
@@ -34,6 +35,13 @@ class User(Base):
     free_sessions_used = Column(Integer, default=0)
     is_verified = Column(Boolean, default=False) 
     session_rate = synonym("hourly_rate")
+
+    reviews = relationship(
+        "Review",
+        foreign_keys="Review.therapist_id",
+        lazy="noload",
+        viewonly=True,
+    )
 
 
 class Message(Base):
@@ -81,9 +89,8 @@ class SessionBooking(Base):
     video_room_id = Column(String, nullable=True)
     mpesa_checkout_id = Column(String, nullable=True)
 
-    client = relationship("User", foreign_keys=[client_id])
-    therapist = relationship("User", foreign_keys=[therapist_id])
-
+    client = relationship("User", foreign_keys=[client_id], lazy="noload")
+    therapist = relationship("User", foreign_keys=[therapist_id], lazy="noload")
 class Review(Base):
     __tablename__ = "reviews"
 
@@ -363,8 +370,7 @@ class PlatformConfig(Base):
     id = Column(Integer, primary_key=True)
     key = Column(String, unique=True, index=True, nullable=True)
     value = Column(String, nullable=True)
-    updated_by = Column(Integer, nullable=True)
-    updated_at = Column(DateTime(timezone=True), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     
     # General Settings
     is_production_mode = Column(Boolean, default=False) # False = Simulation, True = Live
