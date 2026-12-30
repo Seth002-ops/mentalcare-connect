@@ -1854,12 +1854,12 @@ def get_my_bookings(db=Depends(get_db), current_user=Depends(get_current_user)):
         for booking in bookings:
             client = booking.client
             therapist = booking.therapist
-            result.append({"id": booking.id, "client_id": booking.client_id, "therapist_id": booking.therapist_id, "scheduled_time": booking.scheduled_time, "status": booking.status, "amount": booking.amount, "payment_status": booking.payment_status, "platform_fee": getattr(booking, "platform_fee", 0), "therapist_earning": getattr(booking, "therapist_earning", 0), "client_name": get_display_name(client), "therapist_name": get_display_name(therapist)})
+            result.append({"id": booking.id, "client_id": booking.client_id, "therapist_id": booking.therapist_id, "scheduled_time": booking.scheduled_time.isoformat() if booking.scheduled_time else None, "status": booking.status, "amount": booking.amount, "payment_status": booking.payment_status, "platform_fee": getattr(booking, "platform_fee", 0), "therapist_earning": getattr(booking, "therapist_earning", 0), "client_name": get_display_name(client), "therapist_name": get_display_name(therapist)})
         return result
     except Exception as exc:
         import traceback
         traceback.print_exc()
-        return {"error": str(exc)}
+        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(exc)}")
 
 @app.get("/bookings/{booking_id}")
 def read_booking(booking_id: int, db=Depends(get_db), current_user=Depends(get_current_user)):
