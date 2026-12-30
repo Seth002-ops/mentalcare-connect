@@ -107,6 +107,11 @@ except ImportError:
     PaymentWebhookEvent = None
 
 try:
+    from models import CrisisAlert
+except ImportError:
+    CrisisAlert = None
+
+try:
     db_helpers = import_module("utils.db_helpers")
 except ModuleNotFoundError as exc:
     if exc.name not in {"utils", "utils.db_helpers"}:
@@ -200,6 +205,8 @@ from schemas import (
     AdminUserResponse,
     AiChatHistoryResponse,
     BookingCreate,
+    CrisisAlertResponse,
+    CrisisAlertUpdate,
     MessageCreate,
     MessageResponse,
     MoodEntryCreate,
@@ -2203,6 +2210,35 @@ def read_all_notifications(db=Depends(get_db), current_user=Depends(get_current_
 def require_admin(current_user=Depends(get_current_user)):
     if current_user.user_type != "admin": raise HTTPException(status_code=403, detail="Admin access required")
     return current_user
+
+@app.get("/admin/crisis-alerts", response_model=list[CrisisAlertResponse])
+def admin_list_crisis_alerts(status: str | None = None, skip: int = 0, limit: int = 50, db=Depends(get_db), admin=Depends(require_admin)):
+    if CrisisAlert is None:
+        raise HTTPException(status_code=503, detail="Crisis alerts are not available")
+    allowed_statuses = {"open", "reviewed", "resolved"}
+    if status is not None:
+        status = status.strip().lower()
+        if status not in allowed_statuses:
+            raise HTTPException(status_code=400, detail="Invalid status. Use open, reviewed or resolved")
+    skip = max(0, skip)
+    limit = max(1, min(limit, 200))
+    query = db.query(CrisisAlert)
+    if status:
+        query = query.filter(CrisisAlert.status == status)
+    return query.order_by(CrisisAlert.created_at.desc(), CrisisAlert.id.desc()).offset(skip).limit(limit).all()
+
+@app.patch("/admin/crisis-alerts/{alert_id}", response_model=CrisisAlertResponse)
+def admin_update_crisis_alert(alert_id: int, payload: CrisisAlertUpdate, db=Depends(get_db), admin=Depends(require_admin)):
+    if CrisisAlert is None:
+        raise HTTPException(status_code=503, detail="Crisis alerts are not available")
+    alert = db.query(CrisisAlert).filter(CrisisAlert.id == alert_id).first()
+    if not alert:
+        raise HTTPException(status_code=404, detail="Crisis alert not found")
+    alert.status = payload.status
+    db.commit()
+    db.refresh(alert)
+    logger.info("Crisis alert %s marked as %s by admin %s", alert.id, alert.status, admin.id)
+    return alert
 
 @app.get("/admin/stats", response_model=AdminStatsResponse)
 def admin_get_stats(db=Depends(get_db), admin=Depends(require_admin)):

@@ -460,3 +460,26 @@ class PasswordResetConfirm(BaseModel):
     @classmethod
     def check_new_password_strength(cls, v):
         return validate_strong_password(v)
+
+# ============ CRISIS ALERT SCHEMAS ============
+class CrisisAlertUpdate(BaseModel):
+    status: Literal["reviewed", "resolved"]
+
+class CrisisAlertResponse(BaseModel):
+    id: int
+    message_id: int | None = None
+    room_id: int | None = None
+    booking_id: int | None = None
+    client_id: int | None = None
+    therapist_id: int | None = None
+    sender_type: str | None = None
+    risk_level: str
+    categories: str
+    content_hash: str
+    masked_excerpt: str | None = None
+    status: str
+    notified: bool
+    created_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
