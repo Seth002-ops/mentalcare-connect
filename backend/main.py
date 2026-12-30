@@ -1427,10 +1427,7 @@ def list_public_universities(db=Depends(get_db)):
 
     # 2. Cache MISS -> Query Database
     logger.debug("Cache MISS for universities. Querying DB...")
-    try:
-        universities = db.query(University).filter(University.is_active == True).all()
-    except Exception as exc:
-        return {"error": str(exc)}
+    universities = db.query(University).filter(University.is_active == True).all()
     
     result = [
         {
