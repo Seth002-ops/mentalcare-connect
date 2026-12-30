@@ -112,6 +112,15 @@ create_with_columns = db_helpers.create_with_columns
 ensure_schema = db_helpers.ensure_schema
 get_table_columns = db_helpers.get_table_columns
 
+# Optional MAFO payment monitor. Guarded so missing apscheduler does not break startup.
+try:
+    from services.payment_monitor import start_payment_monitor, stop_payment_monitor
+    _MAFO_MONITOR_AVAILABLE = True
+except Exception:  # pragma: no cover
+    start_payment_monitor = None
+    stop_payment_monitor = None
+    _MAFO_MONITOR_AVAILABLE = False
+
 
 
 import resend
@@ -272,7 +281,18 @@ def set_if_exists(obj, attr: str, value):
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_schema()
+    if _MAFO_MONITOR_AVAILABLE and start_payment_monitor is not None:
+        try:
+            start_payment_monitor()
+        except Exception as exc:  # pragma: no cover
+            import logging as _logging
+            _logging.getLogger("mafo").exception("Failed to start payment monitor: %s", exc)
     yield
+    if _MAFO_MONITOR_AVAILABLE and stop_payment_monitor is not None:
+        try:
+            stop_payment_monitor()
+        except Exception:  # pragma: no cover
+            pass
 
 
 # =========================
@@ -555,6 +575,7 @@ SECURITY_EXEMPT_PREFIXES = (
     "/redoc",
     "/favicon.ico",
     "/api/health",
+    "/webhooks/",
 )
 
 
@@ -578,6 +599,9 @@ def is_public_path(path: str, method: str) -> bool:
         return True
 
     if path.startswith("/auth/"):
+        return True
+
+    if path.startswith("/webhooks/"):
         return True
 
     if path.startswith(STATIC_PUBLIC_PREFIXES):
