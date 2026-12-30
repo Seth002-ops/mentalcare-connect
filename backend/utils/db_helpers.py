@@ -69,6 +69,8 @@ def ensure_schema():
     add_column_if_missing("session_bookings", "video_room_id", "TEXT")
     add_column_if_missing("session_bookings", "duration_minutes", "INTEGER DEFAULT 60")
     add_column_if_missing("session_bookings", "notes", "TEXT")
+    add_column_if_missing("session_bookings", "updated_at", "TIMESTAMP")
+    add_column_if_missing("session_bookings", "mpesa_checkout_id", "TEXT")
     add_column_if_missing("rage_room_packages", "student_price", "FLOAT")
 
     add_column_if_missing("rage_room_bookings", "signer_name", "TEXT")
