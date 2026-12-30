@@ -288,6 +288,11 @@ def ensure_schema():
     # 1. Users Table: Free Session Quotas
     add_column_if_missing("users", "free_sessions_total", "INTEGER DEFAULT 3")
     add_column_if_missing("users", "free_sessions_used", "INTEGER DEFAULT 0")
+
+    # Trust Badges / Therapist Profile Columns
+    add_column_if_missing("users", "bio", "TEXT")
+    add_column_if_missing("users", "license_body", "TEXT")
+    add_column_if_missing("users", "is_verified", "BOOLEAN DEFAULT FALSE")
     
     # 2. Universities Table: Sponsored Pool
     add_column_if_missing("universities", "sponsored_sessions_pool", "INTEGER DEFAULT 0")
