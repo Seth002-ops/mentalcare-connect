@@ -1,0 +1,274 @@
+-- ============================================================
+-- Idempotent schema sync migration (auto-generated)
+-- Source: backend/models.py
+-- Target: Supabase / PostgreSQL
+-- Run in: Supabase Dashboard -> SQL Editor
+-- Safe to run multiple times (uses ADD COLUMN IF NOT EXISTS).
+-- ============================================================
+
+-- Table: messages
+ALTER TABLE messages
+    ADD COLUMN IF NOT EXISTS room_id INTEGER,
+    ADD COLUMN IF NOT EXISTS sender_type TEXT,
+    ADD COLUMN IF NOT EXISTS encrypted_content TEXT,
+    ADD COLUMN IF NOT EXISTS timestamp TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN DEFAULT TRUE;
+
+-- Table: security_events
+ALTER TABLE security_events
+    ADD COLUMN IF NOT EXISTS event_type TEXT,
+    ADD COLUMN IF NOT EXISTS severity TEXT DEFAULT 'low',
+    ADD COLUMN IF NOT EXISTS method TEXT,
+    ADD COLUMN IF NOT EXISTS path_hit TEXT,
+    ADD COLUMN IF NOT EXISTS status_code INTEGER,
+    ADD COLUMN IF NOT EXISTS ip_address TEXT,
+    ADD COLUMN IF NOT EXISTS user_agent TEXT,
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS details TEXT,
+    ADD COLUMN IF NOT EXISTS action_taken TEXT,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: universities
+ALTER TABLE universities
+    ADD COLUMN IF NOT EXISTS name TEXT,
+    ADD COLUMN IF NOT EXISTS email_domain TEXT,
+    ADD COLUMN IF NOT EXISTS subscription_tier TEXT DEFAULT 'starter',
+    ADD COLUMN IF NOT EXISTS subscription_expires TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS rage_room_credit_pool INTEGER DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS sponsored_sessions_pool INTEGER DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS sponsored_sessions_used INTEGER DEFAULT 0;
+
+-- Table: users
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS email TEXT,
+    ADD COLUMN IF NOT EXISTS hashed_password TEXT,
+    ADD COLUMN IF NOT EXISTS user_type TEXT,
+    ADD COLUMN IF NOT EXISTS name TEXT,
+    ADD COLUMN IF NOT EXISTS terms_accepted BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'incomplete',
+    ADD COLUMN IF NOT EXISTS specializations TEXT,
+    ADD COLUMN IF NOT EXISTS bio TEXT,
+    ADD COLUMN IF NOT EXISTS experience_years INTEGER,
+    ADD COLUMN IF NOT EXISTS hourly_rate INTEGER,
+    ADD COLUMN IF NOT EXISTS license_number TEXT,
+    ADD COLUMN IF NOT EXISTS license_body TEXT,
+    ADD COLUMN IF NOT EXISTS license_document_path TEXT,
+    ADD COLUMN IF NOT EXISTS profile_photo_url TEXT,
+    ADD COLUMN IF NOT EXISTS phone_number TEXT,
+    ADD COLUMN IF NOT EXISTS university_id INTEGER,
+    ADD COLUMN IF NOT EXISTS is_verified_student BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS free_sessions_total INTEGER DEFAULT 3,
+    ADD COLUMN IF NOT EXISTS free_sessions_used INTEGER DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT FALSE;
+
+-- Table: ai_chat_history
+ALTER TABLE ai_chat_history
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS role TEXT,
+    ADD COLUMN IF NOT EXISTS content TEXT,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;
+
+-- Table: ai_chat_messages
+ALTER TABLE ai_chat_messages
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS role TEXT,
+    ADD COLUMN IF NOT EXISTS content TEXT,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;
+
+-- Table: availability
+ALTER TABLE availability
+    ADD COLUMN IF NOT EXISTS therapist_id INTEGER,
+    ADD COLUMN IF NOT EXISTS day_of_week TEXT,
+    ADD COLUMN IF NOT EXISTS start_time TEXT,
+    ADD COLUMN IF NOT EXISTS end_time TEXT;
+
+-- Table: email_verification_tokens
+ALTER TABLE email_verification_tokens
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS token TEXT,
+    ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS used BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: mood_entries
+ALTER TABLE mood_entries
+    ADD COLUMN IF NOT EXISTS client_id INTEGER,
+    ADD COLUMN IF NOT EXISTS mood_score TEXT,
+    ADD COLUMN IF NOT EXISTS note TEXT,
+    ADD COLUMN IF NOT EXISTS entry_date TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: notifications
+ALTER TABLE notifications
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS message TEXT,
+    ADD COLUMN IF NOT EXISTS type TEXT,
+    ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: password_reset_tokens
+ALTER TABLE password_reset_tokens
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS token TEXT,
+    ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS used BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: platform_config
+ALTER TABLE platform_config
+    ADD COLUMN IF NOT EXISTS key TEXT,
+    ADD COLUMN IF NOT EXISTS value TEXT,
+    ADD COLUMN IF NOT EXISTS updated_by INTEGER,
+    ADD COLUMN IF NOT EXISTS is_production_mode BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS daraja_consumer_key TEXT,
+    ADD COLUMN IF NOT EXISTS daraja_consumer_secret TEXT,
+    ADD COLUMN IF NOT EXISTS daraja_short_code TEXT,
+    ADD COLUMN IF NOT EXISTS daraja_passkey TEXT,
+    ADD COLUMN IF NOT EXISTS daraja_env_url TEXT DEFAULT 'https://sandbox.safaricom.co.ke',
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+
+-- Table: platform_withdrawals
+ALTER TABLE platform_withdrawals
+    ADD COLUMN IF NOT EXISTS amount INTEGER,
+    ADD COLUMN IF NOT EXISTS destination TEXT,
+    ADD COLUMN IF NOT EXISTS account_details TEXT,
+    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending',
+    ADD COLUMN IF NOT EXISTS requested_by INTEGER,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+
+-- Table: rage_rooms
+ALTER TABLE rage_rooms
+    ADD COLUMN IF NOT EXISTS name TEXT,
+    ADD COLUMN IF NOT EXISTS location TEXT,
+    ADD COLUMN IF NOT EXISTS description TEXT,
+    ADD COLUMN IF NOT EXISTS available_days TEXT,
+    ADD COLUMN IF NOT EXISTS available_hours TEXT,
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS owner_id INTEGER,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS image_url TEXT;
+
+-- Table: session_bookings
+ALTER TABLE session_bookings
+    ADD COLUMN IF NOT EXISTS client_id INTEGER,
+    ADD COLUMN IF NOT EXISTS therapist_id INTEGER,
+    ADD COLUMN IF NOT EXISTS scheduled_time TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS duration_minutes INTEGER DEFAULT 60,
+    ADD COLUMN IF NOT EXISTS notes TEXT,
+    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'scheduled',
+    ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'pending',
+    ADD COLUMN IF NOT EXISTS amount DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS platform_fee DOUBLE PRECISION DEFAULT 0.0,
+    ADD COLUMN IF NOT EXISTS therapist_earning DOUBLE PRECISION DEFAULT 0.0,
+    ADD COLUMN IF NOT EXISTS payment_mode TEXT DEFAULT 'paid',
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS video_room_id TEXT,
+    ADD COLUMN IF NOT EXISTS mpesa_checkout_id TEXT;
+
+-- Table: therapist_availabilities
+ALTER TABLE therapist_availabilities
+    ADD COLUMN IF NOT EXISTS therapist_id INTEGER,
+    ADD COLUMN IF NOT EXISTS day_of_week INTEGER,
+    ADD COLUMN IF NOT EXISTS start_time TEXT,
+    ADD COLUMN IF NOT EXISTS end_time TEXT,
+    ADD COLUMN IF NOT EXISTS is_available BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: wallets
+ALTER TABLE wallets
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS balance DOUBLE PRECISION DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS total_earned DOUBLE PRECISION DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS total_withdrawn DOUBLE PRECISION DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: withdrawals
+ALTER TABLE withdrawals
+    ADD COLUMN IF NOT EXISTS user_id INTEGER,
+    ADD COLUMN IF NOT EXISTS amount_requested DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS platform_fee DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS amount_sent DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS mpesa_phone TEXT,
+    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending',
+    ADD COLUMN IF NOT EXISTS admin_note TEXT,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS processed_at TIMESTAMPTZ;
+
+-- Table: files
+ALTER TABLE files
+    ADD COLUMN IF NOT EXISTS booking_id INTEGER,
+    ADD COLUMN IF NOT EXISTS filename TEXT,
+    ADD COLUMN IF NOT EXISTS filepath TEXT,
+    ADD COLUMN IF NOT EXISTS uploaded_by INTEGER,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: payments
+ALTER TABLE payments
+    ADD COLUMN IF NOT EXISTS booking_id INTEGER,
+    ADD COLUMN IF NOT EXISTS amount DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS method TEXT,
+    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending',
+    ADD COLUMN IF NOT EXISTS transaction_id TEXT,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: rage_room_packages
+ALTER TABLE rage_room_packages
+    ADD COLUMN IF NOT EXISTS rage_room_id INTEGER,
+    ADD COLUMN IF NOT EXISTS tier TEXT,
+    ADD COLUMN IF NOT EXISTS name TEXT,
+    ADD COLUMN IF NOT EXISTS description TEXT,
+    ADD COLUMN IF NOT EXISTS duration_minutes INTEGER DEFAULT 30,
+    ADD COLUMN IF NOT EXISTS price INTEGER,
+    ADD COLUMN IF NOT EXISTS student_price INTEGER;
+
+-- Table: reviews
+ALTER TABLE reviews
+    ADD COLUMN IF NOT EXISTS client_id INTEGER,
+    ADD COLUMN IF NOT EXISTS therapist_id INTEGER,
+    ADD COLUMN IF NOT EXISTS booking_id INTEGER,
+    ADD COLUMN IF NOT EXISTS rating INTEGER,
+    ADD COLUMN IF NOT EXISTS comment TEXT,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+-- Table: session_notes
+ALTER TABLE session_notes
+    ADD COLUMN IF NOT EXISTS booking_id INTEGER,
+    ADD COLUMN IF NOT EXISTS therapist_id INTEGER,
+    ADD COLUMN IF NOT EXISTS client_id INTEGER,
+    ADD COLUMN IF NOT EXISTS subjective TEXT,
+    ADD COLUMN IF NOT EXISTS objective TEXT,
+    ADD COLUMN IF NOT EXISTS assessment TEXT,
+    ADD COLUMN IF NOT EXISTS plan TEXT,
+    ADD COLUMN IF NOT EXISTS private_notes TEXT,
+    ADD COLUMN IF NOT EXISTS risk_level TEXT DEFAULT 'low',
+    ADD COLUMN IF NOT EXISTS follow_up_required BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS treatment_approach TEXT,
+    ADD COLUMN IF NOT EXISTS techniques_used TEXT;
+
+-- Table: rage_room_bookings
+ALTER TABLE rage_room_bookings
+    ADD COLUMN IF NOT EXISTS client_id INTEGER,
+    ADD COLUMN IF NOT EXISTS rage_room_id INTEGER,
+    ADD COLUMN IF NOT EXISTS package_id INTEGER,
+    ADD COLUMN IF NOT EXISTS scheduled_time TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending',
+    ADD COLUMN IF NOT EXISTS amount INTEGER,
+    ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'pending',
+    ADD COLUMN IF NOT EXISTS payment_method TEXT,
+    ADD COLUMN IF NOT EXISTS platform_fee INTEGER,
+    ADD COLUMN IF NOT EXISTS is_student_rate BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS waiver_signed BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS waiver_signed_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS signer_name TEXT,
+    ADD COLUMN IF NOT EXISTS signer_id_number TEXT;

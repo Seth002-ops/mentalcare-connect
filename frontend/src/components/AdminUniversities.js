@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
-import { API_URL } from '../config'; // ✅ ADDED
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { API_URL } from '../config'; //  ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 // ============ PROFESSIONAL ICONS ============
 const IconPlus = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
@@ -22,7 +22,7 @@ const TIERS = [
 
 const AdminUniversities = ({ logout }) => {
   const navigate = useNavigate();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   
   const [universities, setUniversities] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +31,7 @@ const AdminUniversities = ({ logout }) => {
   const [selectedUni, setSelectedUni] = useState(null);
   const [creditsToAdd, setCreditsToAdd] = useState('');
   const [newUni, setNewUni] = useState({ name: '', email_domain: '', subscription_tier: 'starter', rage_room_credit_pool: 500 });
-  // ✅ REMOVED: const [message, setMessage] = useState('');
+  //  REMOVED: const [message, setMessage] = useState('');
 
   const fetchUniversities = useCallback(async () => {
     const token = localStorage.getItem('token');
@@ -52,7 +52,7 @@ const AdminUniversities = ({ logout }) => {
 
   useEffect(() => { fetchUniversities(); }, [fetchUniversities]);
 
-  // ✅ REMOVED: const showMessage = (msg) => { setMessage(msg); setTimeout(() => setMessage(''), 3000); };
+  //  REMOVED: const showMessage = (msg) => { setMessage(msg); setTimeout(() => setMessage(''), 3000); };
 
   const handleAddUniversity = async () => {
     if (!newUni.name || !newUni.email_domain) { 
@@ -83,7 +83,7 @@ const AdminUniversities = ({ logout }) => {
   const handleToggleActive = async (id) => {
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Added API_URL to relative path
+      //  FIXED: Added API_URL to relative path
       const res = await fetch(`${API_URL}/admin/universities/${id}/toggle-active`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) {
         addToast('University status updated!', 'success');
@@ -103,7 +103,7 @@ const AdminUniversities = ({ logout }) => {
     }
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Added API_URL to relative path
+      //  FIXED: Added API_URL to relative path
       const res = await fetch(`${API_URL}/admin/universities/${selectedUni.id}/add-credits?credits=${parseInt(creditsToAdd)}`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
@@ -146,7 +146,7 @@ const AdminUniversities = ({ logout }) => {
       </header>
 
       <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 20px' }}>
-        {/* ✅ REMOVED: Inline message banner block */}
+        {/*  REMOVED: Inline message banner block */}
 
         {/* STATS ROW */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>

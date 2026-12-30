@@ -34,6 +34,6 @@ for model in models_to_test:
             stream=False,
         )
         content = response.choices[0].message.content
-        print(f"✅ SUCCESS: {content}")
+        print(f" SUCCESS: {content}")
     except Exception as e:
-        print(f"❌ FAILED: {e}")
+        print(f" FAILED: {e}")

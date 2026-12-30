@@ -2,11 +2,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import { API_URL } from '../config';
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const TherapistWithdrawals = ({ logout }) => {
   const navigate = useNavigate();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   const [earnings, setEarnings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -38,22 +38,22 @@ const TherapistWithdrawals = ({ logout }) => {
 
   const handleWithdraw = async () => {
     if (!withdrawAmount || !withdrawPhone) {
-      addToast('Please enter amount and M-Pesa number.', 'error'); // ✅ CONVERTED
+      addToast('Please enter amount and M-Pesa number.', 'error'); //  CONVERTED
       return;
     }
     if (isNaN(withdrawAmount) || Number(withdrawAmount) < 500) {
-      addToast('Minimum withdrawal is KSh 500.', 'error'); // ✅ CONVERTED
+      addToast('Minimum withdrawal is KSh 500.', 'error'); //  CONVERTED
       return;
     }
     if (earnings && Number(withdrawAmount) > earnings.balance) {
-      addToast('Amount exceeds available balance.', 'error'); // ✅ CONVERTED
+      addToast('Amount exceeds available balance.', 'error'); //  CONVERTED
       return;
     }
 
     setWithdrawLoading(true);
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Use API_URL instead of relative path
+      //  FIXED: Use API_URL instead of relative path
       const res = await fetch(
         `${API_URL}/therapist/withdraw?amount=${withdrawAmount}&mpesa_phone=${withdrawPhone}`,
         {
@@ -63,16 +63,16 @@ const TherapistWithdrawals = ({ logout }) => {
       );
       const data = await res.json();
       if (res.ok) {
-        addToast(data.message, 'success'); // ✅ CONVERTED
+        addToast(data.message, 'success'); //  CONVERTED
         setShowWithdrawModal(false);
         setWithdrawAmount('');
         setWithdrawPhone('');
         fetchEarnings();
       } else {
-        addToast(data.detail || 'Withdrawal failed', 'error'); // ✅ CONVERTED
+        addToast(data.detail || 'Withdrawal failed', 'error'); //  CONVERTED
       }
     } catch (err) {
-      addToast('Failed to submit withdrawal request.', 'error'); // ✅ CONVERTED
+      addToast('Failed to submit withdrawal request.', 'error'); //  CONVERTED
     } finally {
       setWithdrawLoading(false);
     }
@@ -104,7 +104,7 @@ const TherapistWithdrawals = ({ logout }) => {
           <>
             {/* Earnings Summary */}
             <div style={{ background: 'white', borderRadius: '16px', padding: '2rem', marginBottom: '2rem', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem' }}>💰 Earnings Summary</h2>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem' }}> Earnings Summary</h2>
               
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
                 <div style={{ background: '#F0FDF4', padding: '1.5rem', borderRadius: '12px', textAlign: 'center' }}>
@@ -142,13 +142,13 @@ const TherapistWithdrawals = ({ logout }) => {
                   cursor: earnings.balance >= 500 ? 'pointer' : 'not-allowed',
                 }}
               >
-                💳 Request Withdrawal {earnings.balance < 500 ? '(Min: KSh 500)' : ''}
+                 Request Withdrawal {earnings.balance < 500 ? '(Min: KSh 500)' : ''}
               </button>
             </div>
 
             {/* Withdrawal History */}
             <div style={{ background: 'white', borderRadius: '16px', padding: '2rem', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem' }}>📜 Withdrawal History</h2>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem' }}> Withdrawal History</h2>
               
               {earnings.withdrawals.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2rem', color: '#6B7280' }}>
@@ -180,7 +180,7 @@ const TherapistWithdrawals = ({ logout }) => {
                           background: w.status === 'approved' ? '#E8F5E9' : w.status === 'rejected' ? '#FEE2E2' : '#FEF3C7',
                           color: w.status === 'approved' ? '#1B5E20' : w.status === 'rejected' ? '#991B1B' : '#92400E',
                         }}>
-                          {w.status === 'approved' ? '✅ Sent' : w.status === 'rejected' ? '❌ Rejected' : '⏳ Pending'}
+                          {w.status === 'approved' ? ' Sent' : w.status === 'rejected' ? ' Rejected' : '⏳ Pending'}
                         </span>
                       </div>
                       
@@ -236,7 +236,7 @@ const TherapistWithdrawals = ({ logout }) => {
             maxWidth: '450px', width: '100%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)'
           }}>
             <h3 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem', color: '#111827' }}>
-              💳 Request Withdrawal
+               Request Withdrawal
             </h3>
             
             <div style={{ marginBottom: '1rem' }}>

@@ -172,7 +172,7 @@ const handleBook = async () => {
     return;
   }
 
-  // ✅ SANITIZE NOTES IF YOU HAVE THEM (Optional based on your UI)
+  //  SANITIZE NOTES IF YOU HAVE THEM (Optional based on your UI)
   // const cleanNotes = sanitizeInput(bookingNotes || "");
 
   try {
@@ -440,7 +440,7 @@ const handleBook = async () => {
                     </div>
 
                     <div style={{ color: '#F59E0B', fontWeight: '600', fontSize: '0.85rem' }}>
-                      ★ {therapist.rating}{' '}
+                       {therapist.rating}{' '}
                       {therapist.reviewCount > 0 && (
                         <span style={{ color: '#9CA3AF', fontWeight: '400' }}>
                           ({therapist.reviewCount})

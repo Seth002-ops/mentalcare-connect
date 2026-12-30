@@ -49,7 +49,7 @@ const SessionReminder = () => {
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.9rem 1.25rem', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '12px', marginBottom: '1.25rem' }}>
-      <span style={{ fontSize: '1.5rem' }}>🔔</span>
+      <span style={{ fontSize: '1.5rem' }}></span>
       <div>
         <div style={{ fontWeight: '700', color: '#1E40AF', fontSize: '0.9rem' }}>Upcoming Session</div>
         <div style={{ fontSize: '0.8rem', color: '#1D4ED8' }}>

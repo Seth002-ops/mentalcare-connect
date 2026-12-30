@@ -66,8 +66,8 @@ class SessionBooking(Base):
     
     # Booking Details
     scheduled_time = Column(DateTime(timezone=True), nullable=False)
-    duration_minutes = Column(Integer, default=60) # ✅ ADDED MISSING FIELD
-    notes = Column(String, nullable=True)          # ✅ ADDED MISSING FIELD
+    duration_minutes = Column(Integer, default=60) #  ADDED MISSING FIELD
+    notes = Column(String, nullable=True)          #  ADDED MISSING FIELD
     
     # Status & Payment
     status = Column(String, default="scheduled")   # pending, confirmed, completed, cancelled

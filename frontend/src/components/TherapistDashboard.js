@@ -963,7 +963,7 @@ const TherapistDashboard = ({ logout }) => {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem', color: '#111827' }}>
-              💳 Request Withdrawal
+               Request Withdrawal
             </h3>
 
             <div style={{ marginBottom: '1rem' }}>

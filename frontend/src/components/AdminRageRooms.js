@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { API_URL } from '../config';
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const AdminRageRooms = () => {
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -27,7 +27,7 @@ const AdminRageRooms = () => {
       if (res.ok) setRooms(await res.json());
     } catch (err) {
       console.error('Failed to load rage rooms', err);
-      addToast('Failed to load rage rooms.', 'error'); // ✅ ADDED
+      addToast('Failed to load rage rooms.', 'error'); //  ADDED
     } finally {
       setLoading(false);
     }
@@ -41,7 +41,7 @@ const AdminRageRooms = () => {
     const file = e.target.files[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      addToast('Image too large. Maximum size is 2MB.', 'error'); // ✅ CONVERTED
+      addToast('Image too large. Maximum size is 2MB.', 'error'); //  CONVERTED
       return;
     }
     setImageFile(file);
@@ -65,16 +65,16 @@ const AdminRageRooms = () => {
       });
       const result = await res.json();
       if (res.ok) {
-        addToast('Rage room registered successfully.', 'success'); // ✅ CONVERTED
+        addToast('Rage room registered successfully.', 'success'); //  CONVERTED
         setForm({ ...form, name: '', location: '', description: '' });
         setImageFile(null);
         setImagePreview(null);
         fetchRooms();
       } else {
-        addToast(result.detail || 'Failed to register rage room.', 'error'); // ✅ CONVERTED
+        addToast(result.detail || 'Failed to register rage room.', 'error'); //  CONVERTED
       }
     } catch (err) {
-      addToast('Network error. Please try again.', 'error'); // ✅ CONVERTED
+      addToast('Network error. Please try again.', 'error'); //  CONVERTED
     } finally {
       setSaving(false);
     }
@@ -83,7 +83,7 @@ const AdminRageRooms = () => {
   const handleAddPackage = async (e) => {
     e.preventDefault();
     if (!pkgForm.room_id) { 
-      addToast('Select a rage room first.', 'error'); // ✅ CONVERTED
+      addToast('Select a rage room first.', 'error'); //  CONVERTED
       return; 
     }
     const token = localStorage.getItem('token');
@@ -100,15 +100,15 @@ const AdminRageRooms = () => {
         }),
       });
       if (res.ok) {
-        addToast('Package added successfully.', 'success'); // ✅ CONVERTED
+        addToast('Package added successfully.', 'success'); //  CONVERTED
         setPkgForm({ ...pkgForm, name: '', description: '' });
         fetchRooms();
       } else {
         const result = await res.json();
-        addToast(result.detail || 'Failed to add package.', 'error'); // ✅ CONVERTED
+        addToast(result.detail || 'Failed to add package.', 'error'); //  CONVERTED
       }
     } catch (err) {
-      addToast('Network error. Please try again.', 'error'); // ✅ CONVERTED
+      addToast('Network error. Please try again.', 'error'); //  CONVERTED
     }
   };
 

@@ -50,7 +50,7 @@ const TherapistRegistration = ({ onComplete }) => {
       });
       
       if (res.ok) {
-        setUploadStatus('✓ License uploaded successfully');
+        setUploadStatus(' License uploaded successfully');
         setError('');
       } else {
         const data = await res.json();

@@ -250,7 +250,7 @@ const AIMoodInsights = ({ userToken, onBookSession }) => {
                 {recommendation.therapist.specialty || 'General Counselling'}
               </div>
               <div style={{ fontSize: '0.78rem', color: '#F59E0B', marginTop: '0.25rem', fontWeight: '600' }}>
-                ★ {recommendation.therapist.rating || '4.5'} rating
+                 {recommendation.therapist.rating || '4.5'} rating
               </div>
             </div>
           </div>
@@ -301,7 +301,7 @@ const AIMoodInsights = ({ userToken, onBookSession }) => {
           alignItems: 'center',
           gap: '0.5rem'
         }}>
-          {bookingResult.success ? '✓' : '⚠'} {bookingResult.message}
+          {bookingResult.success ? '' : ''} {bookingResult.message}
         </div>
       )}
     </div>

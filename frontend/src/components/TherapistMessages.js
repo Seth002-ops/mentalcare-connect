@@ -1,19 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
-import { API_URL } from '../config'; // ✅ ADDED
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { API_URL } from '../config'; //  ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const TherapistMessages = ({ logout }) => {
   const navigate = useNavigate();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const fetchConversations = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Using API_URL instead of hardcoded Render URL
+      //  FIXED: Using API_URL instead of hardcoded Render URL
       const res = await fetch(`${API_URL}/bookings/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -46,11 +46,11 @@ const TherapistMessages = ({ logout }) => {
 
         setConversations(sortedConversations);
       } else {
-        addToast('Failed to load messages.', 'error'); // ✅ ADDED
+        addToast('Failed to load messages.', 'error'); //  ADDED
       }
     } catch (err) {
       console.error('Failed to fetch conversations', err);
-      addToast('Network error. Could not load messages.', 'error'); // ✅ ADDED
+      addToast('Network error. Could not load messages.', 'error'); //  ADDED
     } finally {
       setLoading(false);
     }

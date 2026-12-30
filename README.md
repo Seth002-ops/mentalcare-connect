@@ -4,7 +4,7 @@ A secure, end-to-end encrypted healthcare platform connecting clients with licen
 
 ---
 
-## 🚀 Quick Start
+##  Quick Start
 
 ### Prerequisites
 
@@ -38,7 +38,7 @@ All commands should return version numbers. If any command is not found, see **S
 
 ---
 
-## 🛠️ Setting PATH
+##  Setting PATH
 
 ### Windows
 
@@ -91,7 +91,7 @@ pip3 --version
 
 ---
 
-## 📦 Installation
+##  Installation
 
 ### 1. Frontend Setup
 
@@ -119,7 +119,7 @@ pip list | grep -E "fastapi|sqlalchemy|uvicorn"
 
 ---
 
-## ▶️ Running the Application
+## ▶ Running the Application
 
 ### Terminal 1: Start Backend (FastAPI)
 
@@ -154,7 +154,7 @@ You can now view the app in the browser at http://localhost:3000
 
 ---
 
-## ✅ Verification Steps
+##  Verification Steps
 
 ### 1. Backend Health Check
 
@@ -167,14 +167,14 @@ Invoke-RestMethod -Uri http://localhost:8000/
 **Expected response:**
 ```json
 {
-  "message": "Afya Care Connect API 🚀",
+  "message": "Afya Care Connect API ",
   "status": "healthy",
   "features": [
-    "✅ End-to-end encrypted chat",
-    "✅ JWT authentication",
-    "✅ SQLite + SQLAlchemy",
-    "✅ WebSocket real-time chat",
-    "✅ M-PESA payment simulation"
+    " End-to-end encrypted chat",
+    " JWT authentication",
+    " SQLite + SQLAlchemy",
+    " WebSocket real-time chat",
+    " M-PESA payment simulation"
   ]
 }
 ```
@@ -214,7 +214,7 @@ Open browser and navigate to `http://localhost:3000`. You should see:
 
 ---
 
-## 📋 Async Handling Guidelines
+##  Async Handling Guidelines
 
 ### JavaScript (Frontend)
 
@@ -224,7 +224,7 @@ Open browser and navigate to `http://localhost:3000`. You should see:
 - Example: Fetch user profile + preferences + settings
 
 ```javascript
-// ✅ Correct: Load independent data in parallel
+//  Correct: Load independent data in parallel
 const [profile, preferences, settings] = await Promise.all([
   fetch('/api/profile').then(r => r.json()),
   fetch('/api/preferences').then(r => r.json()),
@@ -238,7 +238,7 @@ const [profile, preferences, settings] = await Promise.all([
 - Example: Query multiple mirror servers, use the fastest
 
 ```javascript
-// ✅ Correct: Use first successful response
+//  Correct: Use first successful response
 const result = await Promise.any([
   fetch('https://mirror1.example.com/data'),
   fetch('https://mirror2.example.com/data'),
@@ -248,11 +248,11 @@ const result = await Promise.any([
 
 **Avoid sequential awaits:**
 ```javascript
-// ❌ Wrong: Sequential awaits waste time
+//  Wrong: Sequential awaits waste time
 const data = await response.json();
 const error = await response.json(); // This is also wrong: can't read body twice
 
-// ✅ Correct: Read body once
+//  Correct: Read body once
 const text = await response.text();
 const data = text ? JSON.parse(text) : null;
 ```
@@ -264,7 +264,7 @@ const data = text ? JSON.parse(text) : null;
 - Example: Broadcast message to all WebSocket clients
 
 ```python
-# ✅ Correct: Send to all clients concurrently
+#  Correct: Send to all clients concurrently
 await asyncio.gather(
     *(connection.send_text(message) for connection in active_connections)
 )
@@ -275,7 +275,7 @@ await asyncio.gather(
 - Example: Query multiple databases, use first response
 
 ```python
-# ✅ Correct: Get first successful query
+#  Correct: Get first successful query
 done, pending = await asyncio.wait(
     [fetch_from_db1(), fetch_from_db2(), fetch_from_db3()],
     return_when=asyncio.FIRST_COMPLETED
@@ -287,7 +287,7 @@ result = done.pop().result()
 
 ---
 
-## 🎨 UI Effects & Animations for Mental Health
+##  UI Effects & Animations for Mental Health
 
 To enhance the user experience and emphasize mental health themes, consider adding:
 
@@ -334,15 +334,15 @@ To enhance the user experience and emphasize mental health themes, consider addi
 - [Pixabay](https://pixabay.com) - Search: "mental wellbeing", "support"
 
 **Recommended Visual Themes:**
-- 🧘 Meditation/yoga poses (calm, peaceful)
-- 💚 Green/blue nature scenes (soothing colors)
-- 👥 Diverse faces (inclusivity, connection)
-- 🌿 Plants/nature (growth, renewal)
+-  Meditation/yoga poses (calm, peaceful)
+-  Green/blue nature scenes (soothing colors)
+-  Diverse faces (inclusivity, connection)
+-  Plants/nature (growth, renewal)
 
 **Avoid:**
-- ❌ Hospitals, medical settings (sterile)
-- ❌ Distressed faces (triggering)
-- ❌ Bright, jarring colors (overstimulating)
+-  Hospitals, medical settings (sterile)
+-  Distressed faces (triggering)
+-  Bright, jarring colors (overstimulating)
 
 ### 4. **Implementation Example**
 
@@ -480,10 +480,10 @@ Then run: `start-all.bat`
 - Pagination support
 
 ### Accessibility Features
-- ♿ **High Contrast Mode** - Better visibility for users with visual impairments
-- 📝 **Large Text Mode** - Increased font sizes for readability
-- ⌨️ **Keyboard Navigation** - Full keyboard support
-- 🎙️ **Screen Reader Support** - ARIA labels and semantic HTML
+-  **High Contrast Mode** - Better visibility for users with visual impairments
+-  **Large Text Mode** - Increased font sizes for readability
+- ⌨ **Keyboard Navigation** - Full keyboard support
+-  **Screen Reader Support** - ARIA labels and semantic HTML
 
 ### Access the Dashboard
 1. Navigate to `http://localhost:5000`
@@ -498,11 +498,11 @@ Then run: `start-all.bat`
 
 ### Strong Password Requirements
 When creating an account, passwords must include:
-- ✓ At least 8 characters
-- ✓ One uppercase letter (A-Z)
-- ✓ One lowercase letter (a-z)
-- ✓ One number (0-9)
-- ✓ One special character (!@#$%^&*)
+-  At least 8 characters
+-  One uppercase letter (A-Z)
+-  One lowercase letter (a-z)
+-  One number (0-9)
+-  One special character (!@#$%^&*)
 
 Real-time validation shows which requirements are met.
 
@@ -616,25 +616,25 @@ pip install --upgrade -r backend/requirements.txt
 ## Features Overview
 
 ### For Clients
-- ✅ Browse therapists
-- ✅ Real-time chat
-- ✅ Book sessions
-- ✅ Make payments
-- ✅ View session history
+-  Browse therapists
+-  Real-time chat
+-  Book sessions
+-  Make payments
+-  View session history
 
 ### For Therapists
-- ✅ Create profile
-- ✅ Accept clients
-- ✅ Real-time chat
-- ✅ Manage sessions
-- ✅ View earnings
+-  Create profile
+-  Accept clients
+-  Real-time chat
+-  Manage sessions
+-  View earnings
 
 ### For Administrators
-- ✅ Manage users
-- ✅ View all messages
-- ✅ Monitor bookings
-- ✅ System statistics
-- ✅ Accessibility options
+-  Manage users
+-  View all messages
+-  Monitor bookings
+-  System statistics
+-  Accessibility options
 
 ---
 

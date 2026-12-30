@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import RageRoomWaiver from './RageRoomWaiver';
-import { API_URL } from '../config'; // ✅ FIXED: Using centralized config
+import { API_URL } from '../config'; //  FIXED: Using centralized config
 import { useToast } from './ToastContext';
 
 // ============ ICONS ============

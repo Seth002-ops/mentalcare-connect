@@ -260,7 +260,7 @@ const AdminDashboard = ({ logout }) => {
 
       initialLoadedRef.current = true;
       setInitialLoading(false);
-      setLoadingConfig(false); // ✅ Stop loading spinner for config
+      setLoadingConfig(false); //  Stop loading spinner for config
     };
 
     loadInitialData();
@@ -314,7 +314,7 @@ const AdminDashboard = ({ logout }) => {
     }
   };
 
-    // ✅ ADD THIS HANDLER FUNCTION
+    //  ADD THIS HANDLER FUNCTION
   const handlePaymentModeChange = async (nextMode) => {
     const previousMode = paymentMode;
     setPaymentMode(nextMode);
@@ -981,7 +981,7 @@ const AdminDashboard = ({ logout }) => {
                             {user.is_active ? 'Active' : 'Disabled'}
                           </span>
                         </td>
-                        <td style={styles.td}>{user.terms_accepted ? '✓' : '✗'}</td>
+                        <td style={styles.td}>{user.terms_accepted ? '' : ''}</td>
                         <td style={styles.td}>
                           {new Date(user.created_at).toLocaleDateString()}
                         </td>

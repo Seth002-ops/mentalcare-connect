@@ -87,7 +87,7 @@ const NotificationBell = () => {
       case 'booking': return '';
       case 'payment': return '';
       case 'message': return '';
-      default: return '🔔';
+      default: return '';
     }
   };
 
@@ -178,7 +178,7 @@ const NotificationBell = () => {
   return (
     <div style={styles.container} ref={dropdownRef}>
       <button style={styles.bellBtn} onClick={() => { setIsOpen(!isOpen); if (!isOpen) fetchNotifications(); }}>
-        🔔
+        
         {unreadCount > 0 && <span style={styles.badge}>{unreadCount > 9 ? '9+' : unreadCount}</span>}
       </button>
 

@@ -59,7 +59,7 @@ def invalidate_caches_on_commit(session):
         # Execute deletion
         for key in triggered_keys:
             delete_cache(key)
-            logger.info(f"🧹 Auto-invalidated cache: {key}")
+            logger.info(f" Auto-invalidated cache: {key}")
 
     except Exception as e:
         # Never let cache invalidation crash the main app
@@ -74,4 +74,4 @@ def register_cache_events():
     def receive_after_commit(target, connection, **kw):
         invalidate_caches_on_commit(target)
 
-    logger.info("✅ Global Cache Invalidator registered.")
+    logger.info(" Global Cache Invalidator registered.")

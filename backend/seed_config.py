@@ -20,7 +20,7 @@ def seed_payment_config():
         existing_config = db.query(PlatformConfig).first()
         
         if existing_config:
-            print("ℹ️ Payment configuration already exists.")
+            print("ℹ Payment configuration already exists.")
             print(f"   Mode: {'LIVE' if existing_config.is_production_mode else 'SIMULATION'}")
             return
 
@@ -36,11 +36,11 @@ def seed_payment_config():
         
         db.add(sim_config)
         db.commit()
-        print("✅ SUCCESS: Created SIMULATION MODE payment config.")
+        print(" SUCCESS: Created SIMULATION MODE payment config.")
         print("   Users can now book sessions without real M-Pesa money.")
         
     except Exception as e:
-        print(f"❌ ERROR seeding config: {e}")
+        print(f" ERROR seeding config: {e}")
         db.rollback()
     finally:
         db.close()

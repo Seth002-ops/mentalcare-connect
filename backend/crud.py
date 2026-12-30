@@ -50,7 +50,7 @@ def create_user(db: Session, user: dict):
         hashed_password=hashed_password,
         user_type=user["user_type"],
         name=user.get("name"),
-        # 🌟 CRITICAL FIX: Therapists start as "incomplete", not "pending"
+        #  CRITICAL FIX: Therapists start as "incomplete", not "pending"
         verification_status="incomplete" if user["user_type"] == "therapist" else "approved"
     )
     db.add(db_user)
@@ -228,13 +228,13 @@ def get_admin_stats(db: Session):
     ).scalar()
     total_revenue = revenue_result or 0
     
-    # 💰 Platform earnings (15% commission from all completed payments)
+    #  Platform earnings (15% commission from all completed payments)
     platform_revenue_result = db.query(func.sum(SessionBooking.platform_fee)).filter(
         SessionBooking.payment_status == "completed"
     ).scalar()
     total_platform_revenue = platform_revenue_result or 0
     
-    # 💰 Total paid to therapists
+    #  Total paid to therapists
     therapist_payouts_result = db.query(func.sum(SessionBooking.therapist_earning)).filter(
         SessionBooking.payment_status == "completed"
     ).scalar()

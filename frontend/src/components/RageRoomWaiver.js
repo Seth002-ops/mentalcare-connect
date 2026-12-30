@@ -39,7 +39,7 @@ const RageRoomWaiver = ({ onSign, onCancel, roomName }) => {
     <div style={overlayStyle}>
       <div style={modalStyle}>
         <div style={{ padding: '1.5rem', borderBottom: '1px solid #E5E7EB', background: '#FEE2E2' }}>
-          <h2 style={{ margin: 0, color: '#991B1B', fontSize: '1.25rem' }}>⚠️ Liability Waiver & Release</h2>
+          <h2 style={{ margin: 0, color: '#991B1B', fontSize: '1.25rem' }}> Liability Waiver & Release</h2>
           <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: '#B91C1C' }}>
             Mandatory for {roomName || 'Rage Room'} participation
           </p>

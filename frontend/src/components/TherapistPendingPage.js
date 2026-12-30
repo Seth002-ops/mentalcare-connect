@@ -23,7 +23,7 @@ const TherapistPendingPage = () => {
       fontSize: '4rem', 
       marginBottom: '1rem',
       display: 'inline-block',
-      animation: 'float 3s ease-in-out infinite', // ✅ FLOATING ANIMATION
+      animation: 'float 3s ease-in-out infinite', //  FLOATING ANIMATION
     },
     title: { fontSize: '1.5rem', fontWeight: '700', color: '#111827', marginBottom: '1rem' },
     message: { color: '#6B7280', lineHeight: '1.6', marginBottom: '2rem' },
@@ -83,7 +83,7 @@ const TherapistPendingPage = () => {
         </button>
       </div>
 
-      {/* ✅ FLOATING ANIMATION CSS */}
+      {/*  FLOATING ANIMATION CSS */}
       <style>{`
         @keyframes float {
           0%, 100% {

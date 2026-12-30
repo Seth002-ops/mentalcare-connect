@@ -1,20 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
-import { API_URL } from '../config'; // ✅ ADDED
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { API_URL } from '../config'; //  ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const IconCamera = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>;
 const IconBack = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>;
 
 const TherapistProfile = () => {
   const navigate = useNavigate();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   const fileInputRef = useRef(null);
   const [profile, setProfile] = useState(null);
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoUploading, setPhotoUploading] = useState(false);
-  const [photoKey, setPhotoKey] = useState(0); // ✅ For fade-in animation trigger
+  const [photoKey, setPhotoKey] = useState(0); //  For fade-in animation trigger
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     specializations: '',
@@ -28,7 +28,7 @@ const TherapistProfile = () => {
   const fetchProfile = useCallback(async () => {
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Using API_URL
+      //  FIXED: Using API_URL
       const res = await fetch(`${API_URL}/therapist/status`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) {
         const data = await res.json();
@@ -76,7 +76,7 @@ const TherapistProfile = () => {
     formData.append('file', file);
 
     try {
-      // ✅ FIXED: Using API_URL
+      //  FIXED: Using API_URL
       const res = await fetch(`${API_URL}/therapist/profile-photo`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -85,7 +85,7 @@ const TherapistProfile = () => {
       const data = await res.json();
       if (res.ok) {
         setPhotoUrl(data.photo_url);
-        setPhotoKey(prev => prev + 1); // ✅ Triggers fade-in animation
+        setPhotoKey(prev => prev + 1); //  Triggers fade-in animation
         addToast('Profile photo updated!', 'success');
       } else {
         addToast(data.detail || 'Upload failed', 'error');
@@ -106,7 +106,7 @@ const TherapistProfile = () => {
     const token = localStorage.getItem('token');
 
     try {
-      // ✅ FIXED: Using API_URL
+      //  FIXED: Using API_URL
       const res = await fetch(`${API_URL}/therapist/profile`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -139,7 +139,7 @@ const TherapistProfile = () => {
 
   const statusColors = {
     approved: { bg: '#E8F5E9', color: '#1B5E20', label: 'Approved', pulse: false },
-    pending: { bg: '#FEF3C7', color: '#92400E', label: 'Pending Approval', pulse: true }, // ✅ Pulse enabled
+    pending: { bg: '#FEF3C7', color: '#92400E', label: 'Pending Approval', pulse: true }, //  Pulse enabled
     rejected: { bg: '#FEE2E2', color: '#991B1B', label: 'Rejected', pulse: false },
   };
   const status = statusColors[profile?.verification_status] || statusColors.pending;
@@ -157,11 +157,11 @@ const TherapistProfile = () => {
       </header>
 
       <main style={{ maxWidth: '700px', margin: '0 auto', padding: '2rem 20px' }}>
-        {/* ✅ CARD ENTRANCE ANIMATION applied */}
+        {/*  CARD ENTRANCE ANIMATION applied */}
         <div className="profile-card-entrance" style={{ background: 'white', borderRadius: '20px', padding: '2rem', border: '1px solid #E5E7EB', textAlign: 'center', marginBottom: '1.5rem' }}>
           <div style={{ position: 'relative', width: '120px', height: '120px', margin: '0 auto 1rem' }}>
             {photoUrl ? (
-              // ✅ FADE-IN ANIMATION: key changes when photoUrl updates, triggering animation
+              //  FADE-IN ANIMATION: key changes when photoUrl updates, triggering animation
               <img 
                 key={photoKey} 
                 src={photoUrl} 
@@ -196,7 +196,7 @@ const TherapistProfile = () => {
               }}
               title="Change photo"
             >
-              {/* ✅ SPINNER: Shows while uploading */}
+              {/*  SPINNER: Shows while uploading */}
               {photoUploading ? (
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ animation: 'spin 1s linear infinite' }}>
                   <path d="M21 12a9 9 0 1 1-6.219-8.56" />
@@ -219,7 +219,7 @@ const TherapistProfile = () => {
               background: status.bg, 
               color: status.color,
               display: 'inline-block',
-              animation: status.pulse ? 'statusPulse 2s ease-in-out infinite' : 'none', // ✅ PULSE for pending
+              animation: status.pulse ? 'statusPulse 2s ease-in-out infinite' : 'none', //  PULSE for pending
             }}
           >
             {status.label}
@@ -229,7 +229,7 @@ const TherapistProfile = () => {
           </p>
         </div>
 
-        {/* ✅ CARD ENTRANCE ANIMATION with delay */}
+        {/*  CARD ENTRANCE ANIMATION with delay */}
         <div className="profile-card-entrance-delayed" style={{ background: 'white', borderRadius: '20px', padding: '2rem', border: '1px solid #E5E7EB' }}>
           <h3 style={{ margin: '0 0 1.25rem', fontSize: '1.05rem', fontWeight: '700', color: '#111827' }}>Professional Details</h3>
 
@@ -281,7 +281,7 @@ const TherapistProfile = () => {
         </div>
       </main>
 
-      {/* ✅ ALL CSS ANIMATIONS */}
+      {/*  ALL CSS ANIMATIONS */}
       <style>{`
         /* Smooth fade-in when a new photo uploads */
         @keyframes photoFadeIn {

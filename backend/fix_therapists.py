@@ -13,4 +13,4 @@ for t in therapists:
 
 db.commit()
 db.close()
-print(f"✅ Fixed {len(therapists)} therapists! They will now see the profile page.")
+print(f" Fixed {len(therapists)} therapists! They will now see the profile page.")

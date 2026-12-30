@@ -1814,8 +1814,8 @@ def create_session_booking(
                         detail=f"Payment initiation failed: {payment_result.get('message')}"
                     )
             else:
-                # 🟢 SIMULATION MODE: Mock Success (For Testing Without Paybill)
-                print(f"🟢 [SIMULATION] Processing KSh {decision['cost']} for Booking #{new_booking.id}...")
+                #  SIMULATION MODE: Mock Success (For Testing Without Paybill)
+                print(f" [SIMULATION] Processing KSh {decision['cost']} for Booking #{new_booking.id}...")
                 
                 # Simulate network delay
                 time.sleep(1) 
@@ -1842,7 +1842,7 @@ def create_session_booking(
             raise HTTPException(status_code=500, detail=f"System error processing payment: {e!s}")
 
     else:
-        # 💸 FREE / SPONSORED PATH
+        #  FREE / SPONSORED PATH
         # Commit the counters and booking state
         db.commit()
         

@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { API_URL } from '../config'; // ✅ ADDED
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { API_URL } from '../config'; //  ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const AdminBookings = () => {
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -33,20 +33,20 @@ useEffect(() => {
   const handleRefund = async (id) => {
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Use API_URL instead of relative path
+      //  FIXED: Use API_URL instead of relative path
       const res = await fetch(`${API_URL}/admin/bookings/${id}/refund`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        addToast('Refund processed successfully!', 'success'); // ✅ ADDED
+        addToast('Refund processed successfully!', 'success'); //  ADDED
         fetchBookings();
       } else {
-        addToast('Failed to process refund.', 'error'); // ✅ ADDED
+        addToast('Failed to process refund.', 'error'); //  ADDED
       }
     } catch (err) { 
       console.error(err); 
-      addToast('Network error. Refund failed.', 'error'); // ✅ ADDED
+      addToast('Network error. Refund failed.', 'error'); //  ADDED
     }
   };
 

@@ -19,7 +19,7 @@ const token = localStorage.getItem('token');
   if (!stats) return null;
 
   const cards = [
-    { label: 'Average Rating', value: `${stats.average_rating} ★`, sub: `${stats.review_count} reviews`, icon: <IconStar />, color: '#F59E0B', bg: '#FFFBEB' },
+    { label: 'Average Rating', value: `${stats.average_rating} `, sub: `${stats.review_count} reviews`, icon: <IconStar />, color: '#F59E0B', bg: '#FFFBEB' },
     { label: 'Total Earnings', value: `KSh ${stats.total_earnings.toLocaleString()}`, sub: 'Your 85% share', icon: <IconDollar />, color: '#2E7D32', bg: '#E8F5E9' },
     { label: 'Sessions Completed', value: stats.completed_sessions, sub: `${stats.total_sessions} total booked`, icon: <IconCheck />, color: '#3B82F6', bg: '#EFF6FF' },
     { label: 'Completion Rate', value: `${stats.completion_rate}%`, sub: 'Sessions finished', icon: <IconTrend />, color: '#8B5CF6', bg: '#F5F3FF' },

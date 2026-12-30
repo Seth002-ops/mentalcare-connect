@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from '../config';
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const DAYS = [
   { id: 0, name: 'Monday' },
@@ -21,12 +21,12 @@ for (let hour = 6; hour <= 22; hour++) {
 
 const TherapistAvailability = () => {
   const navigate = useNavigate();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   
   const [schedule, setSchedule] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  // ✅ REMOVED: const [message, setMessage] = useState('');
+  //  REMOVED: const [message, setMessage] = useState('');
 
   const fetchAvailability = useCallback(async () => {
     const token = localStorage.getItem('token');
@@ -50,7 +50,7 @@ const TherapistAvailability = () => {
       }
     } catch (err) {
       console.error('Failed to fetch availability', err);
-      addToast('Failed to load your schedule. Please try again.', 'error'); // ✅ ADDED
+      addToast('Failed to load your schedule. Please try again.', 'error'); //  ADDED
     } finally {
       setLoading(false);
     }
@@ -125,13 +125,13 @@ const TherapistAvailability = () => {
       });
 
       if (res.ok) {
-        addToast('Schedule saved successfully!', 'success'); // ✅ CONVERTED
+        addToast('Schedule saved successfully!', 'success'); //  CONVERTED
       } else {
         const data = await res.json();
-        addToast(data.detail || 'Failed to save schedule', 'error'); // ✅ CONVERTED
+        addToast(data.detail || 'Failed to save schedule', 'error'); //  CONVERTED
       }
     } catch (err) {
-      addToast('Network error. Please try again.', 'error'); // ✅ CONVERTED
+      addToast('Network error. Please try again.', 'error'); //  CONVERTED
     } finally {
       setSaving(false);
     }
@@ -162,7 +162,7 @@ const TherapistAvailability = () => {
       </header>
 
       <main style={{ maxWidth: '800px', margin: '0 auto', padding: '2rem 20px' }}>
-        {/* ✅ REMOVED: The custom message banner block */}
+        {/*  REMOVED: The custom message banner block */}
 
         <div style={{ background: 'white', borderRadius: '16px', padding: '1.5rem', border: '1px solid #E5E7EB', marginBottom: '1.5rem' }}>
           <p style={{ color: '#6B7280', fontSize: '0.9rem', margin: '0 0 1rem 0', lineHeight: 1.6 }}>

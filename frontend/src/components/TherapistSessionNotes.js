@@ -1,11 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { API_URL } from '../config'; // ✅ ADDED
-import { useToast } from './ToastContext'; // ✅ ADDED
+import { API_URL } from '../config'; //  ADDED
+import { useToast } from './ToastContext'; //  ADDED
 
 const TherapistSessionNotes = () => {
   const navigate = useNavigate();
-  const { addToast } = useToast(); // ✅ ADDED
+  const { addToast } = useToast(); //  ADDED
   const { bookingId } = useParams();
 
   const [bookings, setBookings] = useState([]);
@@ -48,7 +48,7 @@ const TherapistSessionNotes = () => {
   const fetchNote = useCallback(async (id) => {
     const token = localStorage.getItem('token');
     try {
-      // ✅ FIXED: Added API_URL to relative path
+      //  FIXED: Added API_URL to relative path
       const res = await fetch(`${API_URL}/therapist/session-notes/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) {
         const data = await res.json();
@@ -88,27 +88,27 @@ const TherapistSessionNotes = () => {
 
   const handleSave = async () => {
     if (!selectedBookingId) { 
-      addToast('Please select a session first.', 'error'); // ✅ CONVERTED
+      addToast('Please select a session first.', 'error'); //  CONVERTED
       return; 
     }
     setSaving(true);
     const token = localStorage.getItem('token');
 
     try {
-      // ✅ FIXED: Added API_URL to relative path
+      //  FIXED: Added API_URL to relative path
       const res = await fetch(`${API_URL}/therapist/session-notes/${selectedBookingId}`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
       if (res.ok) {
-        addToast('Clinical notes saved successfully.', 'success'); // ✅ CONVERTED
+        addToast('Clinical notes saved successfully.', 'success'); //  CONVERTED
       } else {
         const data = await res.json();
-        addToast(data.detail || 'Failed to save notes.', 'error'); // ✅ CONVERTED
+        addToast(data.detail || 'Failed to save notes.', 'error'); //  CONVERTED
       }
     } catch (err) {
-      addToast('Failed to save notes.', 'error'); // ✅ CONVERTED
+      addToast('Failed to save notes.', 'error'); //  CONVERTED
     } finally {
       setSaving(false);
     }
@@ -141,7 +141,7 @@ const TherapistSessionNotes = () => {
       </header>
 
       <main style={styles.main}>
-        {/* ✅ REMOVED: Inline message banner block */}
+        {/*  REMOVED: Inline message banner block */}
 
         <div style={styles.card}>
           <label style={styles.label}>Select Session</label>

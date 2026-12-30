@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { API_URL } from '../config'; // ✅ FIXED: Using centralized config
+import { API_URL } from '../config'; //  FIXED: Using centralized config
 import { useToast } from './ToastContext';
 
 // ============ ICONS ============

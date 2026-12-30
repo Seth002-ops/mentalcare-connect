@@ -51,7 +51,7 @@ const LeaveReview = () => {
       });
 
       if (response.ok) {
-        addToast('Thank you for your review!', 'success'); // ✅ CONVERTED
+        addToast('Thank you for your review!', 'success'); //  CONVERTED
         navigate('/dashboard');
       } else {
         const data = await response.json().catch(() => ({}));
@@ -108,7 +108,7 @@ const LeaveReview = () => {
                 onMouseLeave={() => setHover(0)}
                 aria-label={`Rate ${star} stars`}
               >
-                ★
+                
               </button>
             ))}
           </div>

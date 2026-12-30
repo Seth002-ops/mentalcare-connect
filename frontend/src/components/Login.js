@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { stripEmoji } from '../utils/sanitizeText';
 import { API_URL } from '../config';
 
-import { sanitizeInput} from '../utils/sanitize'; // ✅ NEW: import sanitizeInput
+import { sanitizeInput} from '../utils/sanitize'; //  NEW: import sanitizeInput
 
 // ============ ICONS ============
 const IconLeaf = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path></svg>;
@@ -18,8 +18,8 @@ const Login = ({ onLogin }) => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showPassword, setShowPassword] = useState(false); // ✅ NEW: password visibility
-  const [shakeCard, setShakeCard] = useState(false); // ✅ NEW: error shake
+  const [showPassword, setShowPassword] = useState(false); //  NEW: password visibility
+  const [shakeCard, setShakeCard] = useState(false); //  NEW: error shake
 
   const triggerShake = () => {
     setShakeCard(true);
@@ -32,7 +32,7 @@ const handleSubmit = async (e) => {
     setError('');
 
     try {
-      // ✅ SANITIZE EMAIL (Strip HTML/Scripts), KEEP PASSWORD RAW (just trim spaces)
+      //  SANITIZE EMAIL (Strip HTML/Scripts), KEEP PASSWORD RAW (just trim spaces)
       const cleanEmail = sanitizeInput(email);
       const cleanPassword = password.trim(); 
 
@@ -59,12 +59,12 @@ const handleSubmit = async (e) => {
 
       if (!response.ok) {
         setError((data && data.detail) || 'Login failed. Please check your credentials.');
-        triggerShake(); // ✅ shake on bad credentials
+        triggerShake(); //  shake on bad credentials
         setLoading(false);
         return;
       }
 
-      // ✅ BUG FIX: guard against null data / missing token before calling onLogin
+      //  BUG FIX: guard against null data / missing token before calling onLogin
       if (!data || !data.access_token) {
         setError('Unexpected response from server. Please try again.');
         triggerShake();
@@ -82,7 +82,7 @@ const handleSubmit = async (e) => {
     } catch (err) {
       console.error("Login error:", err);
       setError('Network error or invalid input. Please try again.');
-      triggerShake(); // ✅ shake on network failure
+      triggerShake(); //  shake on network failure
     } finally {
       setLoading(false);
     }
@@ -93,11 +93,11 @@ const handleSubmit = async (e) => {
     containerOverlay: { position: 'absolute', inset: 0, background: 'rgba(10, 18, 38, 0.45)', pointerEvents: 'none' },
     formContainer: { position: 'relative', background: 'rgba(255, 255, 255, 0.94)', padding: '3rem', borderRadius: '24px', boxShadow: '0 30px 70px rgba(0,0,0,0.18)', width: '100%', maxWidth: '450px', backdropFilter: 'blur(18px)' },
     title: { textAlign: 'center', color: '#2E7D32', fontSize: '2rem', marginBottom: '0.4rem', fontWeight: '700' },
-    subtitle: { textAlign: 'center', color: '#6B7280', fontSize: '0.9rem', marginBottom: '2rem' }, // ✅ NEW
+    subtitle: { textAlign: 'center', color: '#6B7280', fontSize: '0.9rem', marginBottom: '2rem' }, //  NEW
     inputGroup: { marginBottom: '1.5rem' },
-    label: { display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem', fontWeight: '600', color: '#111827', fontSize: '0.9rem' }, // ✅ icons in labels
+    label: { display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem', fontWeight: '600', color: '#111827', fontSize: '0.9rem' }, //  icons in labels
     input: { width: '100%', padding: '1rem 1.2rem', border: '2px solid #E5E7EB', borderRadius: '12px', fontSize: '1rem', boxSizing: 'border-box', outline: 'none', transition: 'all 0.2s ease', fontFamily: 'inherit' },
-    submitBtn: { width: '100%', padding: '1.2rem', backgroundColor: '#2E7D32', color: 'white', border: 'none', borderRadius: '12px', fontSize: '1.1rem', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', transition: 'all 0.2s ease' }, // ✅ harmonized green
+    submitBtn: { width: '100%', padding: '1.2rem', backgroundColor: '#2E7D32', color: 'white', border: 'none', borderRadius: '12px', fontSize: '1.1rem', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', transition: 'all 0.2s ease' }, //  harmonized green
     errorText: { color: '#991B1B', marginBottom: '1rem', textAlign: 'center', background: '#FEE2E2', border: '1px solid #FECACA', padding: '0.75rem', borderRadius: '10px', fontSize: '0.9rem', fontWeight: '500' },
   };
 
@@ -108,7 +108,7 @@ const handleSubmit = async (e) => {
         className={`login-entrance ${shakeCard ? 'shake-error' : ''}`}
         style={styles.formContainer}
       >
-        {/* ✅ Floating brand badge */}
+        {/*  Floating brand badge */}
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.25rem' }}>
           <div className="login-badge-glow" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'linear-gradient(135deg, #2E7D32, #4CAF50)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', boxShadow: '0 8px 20px rgba(46,125,50,0.3)' }}>
             <IconLeaf />
@@ -137,7 +137,7 @@ const handleSubmit = async (e) => {
             <div style={{ position: 'relative' }}>
               <input
                 className="login-input"
-                type={showPassword ? 'text' : 'password'} // ✅ toggle
+                type={showPassword ? 'text' : 'password'} //  toggle
                 value={password}
                 onChange={(e) => setPassword(stripEmoji(e.target.value))}
                 placeholder="Enter your password"
@@ -177,7 +177,7 @@ const handleSubmit = async (e) => {
         </p>
       </div>
 
-      {/* ✅ ALL CSS ANIMATIONS */}
+      {/*  ALL CSS ANIMATIONS */}
       <style>{`
         @keyframes cardSlideUp {
           from { opacity: 0; transform: translateY(28px) scale(0.98); }

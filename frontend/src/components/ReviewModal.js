@@ -62,7 +62,7 @@ const ReviewModal = ({ booking, onClose, onSubmitted }) => {
               onMouseLeave={() => setHoverRating(0)}
               style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '2rem', padding: '0.25rem', transition: 'transform 0.15s' }}
             >
-              <span style={{ color: star <= (hoverRating || rating) ? '#F59E0B' : '#D1D5DB', fontSize: '2.2rem' }}>★</span>
+              <span style={{ color: star <= (hoverRating || rating) ? '#F59E0B' : '#D1D5DB', fontSize: '2.2rem' }}></span>
             </button>
           ))}
         </div>

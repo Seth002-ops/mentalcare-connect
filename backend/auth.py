@@ -12,7 +12,7 @@ from database import get_db
 
 security = HTTPBearer()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-# ✅ SEC-12 FIX: Default to 15 minutes
+#  SEC-12 FIX: Default to 15 minutes
 DEFAULT_EXPIRY_MINUTES = 15
 
 
@@ -54,7 +54,7 @@ async def get_current_user(
         if user_id is None or token_user_type is None:
             raise credentials_exception
         
-        # ✅ SEC-12 PLACEHOLDER: Check Token Blacklist (Future Implementation)
+        #  SEC-12 PLACEHOLDER: Check Token Blacklist (Future Implementation)
         # if is_token_blacklisted(payload.get("jti")):
         #     raise credentials_exception
             

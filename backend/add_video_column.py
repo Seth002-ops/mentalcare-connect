@@ -13,15 +13,15 @@ for t in tables:
         break
 
 if not target:
-    print("❌ Could not find session bookings table. Tables:", tables)
+    print(" Could not find session bookings table. Tables:", tables)
 else:
     cur.execute(f"PRAGMA table_info({target})")
     cols = [row[1] for row in cur.fetchall()]
     if 'video_room_id' in cols:
-        print("✅ video_room_id already exists")
+        print(" video_room_id already exists")
     else:
         cur.execute(f"ALTER TABLE {target} ADD COLUMN video_room_id VARCHAR")
         conn.commit()
-        print(f"✅ Added video_room_id to {target}")
+        print(f" Added video_room_id to {target}")
 
 conn.close()

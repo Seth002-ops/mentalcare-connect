@@ -10,10 +10,10 @@ print("=" * 60)
 therapists = db.query(User).filter(User.user_type == "therapist").all()
 
 if not therapists:
-    print("\n❌ No therapists found in database!")
+    print("\n No therapists found in database!")
 else:
     for t in therapists:
-        print(f"\n📧 Email: {t.email}")
+        print(f"\n Email: {t.email}")
         print(f"   user_type: {t.user_type}")
         print(f"   verification_status: '{t.verification_status}'")
         print(f"   license_document_path: {t.license_document_path}")

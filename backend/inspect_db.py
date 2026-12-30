@@ -13,7 +13,7 @@ unis = db.query(University).all()
 active_unis = [u for u in unis if u.is_active]
 print(f"\n[UNIVERSITIES] Total: {len(unis)} | Active: {len(active_unis)}")
 for u in unis[:5]:
-    print(f"  - {u.name} ({u.email_domain}) {'✓ Active' if u.is_active else '✗ Inactive'}")
+    print(f"  - {u.name} ({u.email_domain}) {' Active' if u.is_active else ' Inactive'}")
 if len(unis) > 5:
     print(f"  ... and {len(unis) - 5} more")
 
