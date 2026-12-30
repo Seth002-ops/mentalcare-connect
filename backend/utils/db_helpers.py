@@ -107,6 +107,10 @@ def ensure_schema():
 
     add_column_if_missing("session_bookings", "payment_mode", "TEXT DEFAULT 'pending'")
 
+    # Email verification tokens: legacy/missing columns
+    add_column_if_missing("email_verification_tokens", "used", "BOOLEAN DEFAULT FALSE")
+    add_column_if_missing("email_verification_tokens", "created_at", "TIMESTAMP")
+
     # Seed Global Config (Tasting Mode Toggle)
     from database import SessionLocal
     from models import PlatformConfig
