@@ -1991,10 +1991,12 @@ async def paystack_webhook(request: Request):
 async def daraja_webhook(request: Request):
     """Receive Daraja (M-Pesa) callback. Verifies shared secret if configured."""
     secret = os.getenv("MPESA_WEBHOOK_SECRET")
-    if secret:
-        provided = request.headers.get("x-webhook-secret") or request.query_params.get("secret")
-        if not provided or not hmac.compare_digest(str(provided), secret):
-            raise HTTPException(status_code=401, detail="Invalid webhook secret")
+    if not secret:
+        raise HTTPException(status_code=503, detail="M-Pesa webhook secret not configured")
+
+    provided = request.headers.get("x-webhook-secret") or request.query_params.get("secret")
+    if not provided or not hmac.compare_digest(str(provided), secret):
+        raise HTTPException(status_code=401, detail="Invalid webhook secret")
 
     raw_body = await request.body()
     try:
