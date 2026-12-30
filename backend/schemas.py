@@ -480,6 +480,7 @@ class CrisisAlertResponse(BaseModel):
     status: str
     notified: bool
     created_at: datetime | None = None
+    escalated_at: datetime | None = None
 
     class Config:
         from_attributes = True

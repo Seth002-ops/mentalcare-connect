@@ -423,6 +423,7 @@ class CrisisAlert(Base):
     status = Column(String, nullable=False, default="open")
     notified = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    escalated_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class PaymentWebhookEvent(Base):

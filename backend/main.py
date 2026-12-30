@@ -2215,11 +2215,11 @@ def require_admin(current_user=Depends(get_current_user)):
 def admin_list_crisis_alerts(status: str | None = None, skip: int = 0, limit: int = 50, db=Depends(get_db), admin=Depends(require_admin)):
     if CrisisAlert is None:
         raise HTTPException(status_code=503, detail="Crisis alerts are not available")
-    allowed_statuses = {"open", "reviewed", "resolved"}
+    allowed_statuses = {"open", "reviewed", "resolved", "escalated"}
     if status is not None:
         status = status.strip().lower()
         if status not in allowed_statuses:
-            raise HTTPException(status_code=400, detail="Invalid status. Use open, reviewed or resolved")
+            raise HTTPException(status_code=400, detail="Invalid status. Use open, reviewed, escalated or resolved")
     skip = max(0, skip)
     limit = max(1, min(limit, 200))
     query = db.query(CrisisAlert)

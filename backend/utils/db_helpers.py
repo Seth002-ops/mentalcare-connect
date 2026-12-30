@@ -1,9 +1,10 @@
 """Database helper utilities - extracted from main.py to avoid duplication"""
+import logging
+
 from sqlalchemy import inspect, text
-from sqlalchemy.orm import Session
+
 from database import engine
 from models import Base
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,9 @@ def ensure_schema():
     # Email verification tokens: legacy/missing columns
     add_column_if_missing("email_verification_tokens", "used", "BOOLEAN DEFAULT FALSE")
     add_column_if_missing("email_verification_tokens", "created_at", "TIMESTAMP")
+
+    # Crisis alerts: escalation timestamp
+    add_column_if_missing("alerts", "escalated_at", "TIMESTAMP")
 
     # Seed Global Config (Tasting Mode Toggle)
     from database import SessionLocal

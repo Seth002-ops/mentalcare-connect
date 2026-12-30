@@ -29,6 +29,8 @@ LOCK_FILE = os.path.join(tempfile.gettempdir(), "mafo_crisis_detector.lock")
 
 SCAN_WINDOW_MINUTES = 60
 SCAN_INTERVAL_MINUTES = 5
+ESCALATION_AFTER_HOURS = 3
+ESCALATION_INTERVAL_MINUTES = 15
 EXCERPT_MAX_LENGTH = 80
 RISK_LEVEL = "high"
 
@@ -81,6 +83,7 @@ RISK_PATTERNS: dict[str, list[re.Pattern[str]]] = {
 }
 
 _scan_lock = threading.Lock()
+_escalation_lock = threading.Lock()
 _start_guard = threading.Lock()
 _scheduler = None
 _leader_lock = None
@@ -297,6 +300,95 @@ def check_crisis_messages() -> int:
         _scan_lock.release()
 
 
+def check_escalations() -> int:
+    """Escalate high-risk alerts that stay open for more than 3 hours.
+
+    Escalation only references the alert ID and user ID. Message content is
+    never included in escalation notifications or logs.
+    """
+    if not _escalation_lock.acquire(blocking=False):
+        logger.debug("CRISIS: previous escalation check is still running; skipping this cycle.")
+        return 0
+
+    db = SessionLocal()
+    escalated = 0
+    try:
+        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=ESCALATION_AFTER_HOURS)
+        overdue_alerts = (
+            db.query(CrisisAlert)
+            .filter(
+                CrisisAlert.risk_level == RISK_LEVEL,
+                CrisisAlert.status == "open",
+                CrisisAlert.escalated_at.is_(None),
+                CrisisAlert.created_at <= cutoff_time,
+            )
+            .order_by(CrisisAlert.id.asc())
+            .all()
+        )
+        if not overdue_alerts:
+            logger.debug("CRISIS: escalation check complete; no alerts need escalation.")
+            return 0
+
+        admin_ids = [
+            row[0] for row in db.query(User.id).filter(User.user_type == "admin").all()
+        ]
+
+        for alert in overdue_alerts:
+            try:
+                alert.status = "escalated"
+                alert.escalated_at = datetime.now(timezone.utc)
+                db.commit()
+                db.refresh(alert)
+                escalated += 1
+
+                logger.warning(
+                    "CRISIS ESCALATION: alert %s (user ID %s) is still unacknowledged "
+                    "after %s hours. High-priority email/SMS placeholder queued.",
+                    alert.id,
+                    alert.client_id,
+                    ESCALATION_AFTER_HOURS,
+                )
+
+                # In-app notification for admins. It references only the alert ID
+                # and user ID, never message text.
+                for admin_id in admin_ids:
+                    try:
+                        create_notification(
+                            db,
+                            user_id=admin_id,
+                            message=(
+                                f"ESCALATED: crisis alert #{alert.id} "
+                                f"(user ID {alert.client_id}) is still unacknowledged "
+                                f"after {ESCALATION_AFTER_HOURS} hours. Please act now."
+                            ),
+                            type="crisis_escalation",
+                        )
+                    except Exception as exc:
+                        db.rollback()
+                        logger.warning(
+                            "CRISIS: could not notify admin %s about escalation %s: %s",
+                            admin_id,
+                            alert.id,
+                            exc,
+                        )
+            except Exception as exc:
+                db.rollback()
+                logger.error(
+                    "CRISIS: failed to escalate alert %s: %s",
+                    getattr(alert, "id", "?"),
+                    type(exc).__name__,
+                )
+
+        logger.info("CRISIS: escalation check complete; %s alert(s) escalated.", escalated)
+        return escalated
+    except Exception as exc:
+        logger.error("CRISIS: escalation check failed: %s", exc)
+        return escalated
+    finally:
+        db.close()
+        _escalation_lock.release()
+
+
 def start_crisis_scheduler():
     """Start the crisis scanner scheduler in one worker process only."""
     global _scheduler
@@ -316,6 +408,15 @@ def start_crisis_scheduler():
             minutes=SCAN_INTERVAL_MINUTES,
             id="mafo_crisis_scan",
             next_run_time=datetime.now(timezone.utc),
+            max_instances=1,
+            coalesce=True,
+        )
+        scheduler.add_job(
+            check_escalations,
+            "interval",
+            minutes=ESCALATION_INTERVAL_MINUTES,
+            id="mafo_crisis_escalation",
+            next_run_time=datetime.now(timezone.utc) + timedelta(seconds=30),
             max_instances=1,
             coalesce=True,
         )

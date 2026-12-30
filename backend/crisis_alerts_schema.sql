@@ -14,10 +14,17 @@ CREATE TABLE IF NOT EXISTS alerts (
     categories VARCHAR(255) NOT NULL DEFAULT '',   -- matched groups, e.g. 'abuse, suicide'
     content_hash VARCHAR(64) NOT NULL,             -- SHA-256 of the message text
     masked_excerpt VARCHAR(255),                   -- text with flagged words replaced
-    status VARCHAR(20) NOT NULL DEFAULT 'open',    -- open, reviewed, resolved
+    status VARCHAR(20) NOT NULL DEFAULT 'open',    -- open, reviewed, escalated, resolved
     notified BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    escalated_at TIMESTAMPTZ                        -- set when an open alert passes 3 hours
 );
+
+-- Migration for tables created before escalation support existed.
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS escalated_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_alerts_escalation
+    ON alerts (status, risk_level, created_at);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_alerts_message_id
     ON alerts (message_id)
