@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship, synonym
 from sqlalchemy.sql import func
 
@@ -386,3 +386,37 @@ class PlatformConfig(Base):
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    idempotency_key = Column(String, unique=True, nullable=False, index=True)
+    provider = Column(String, nullable=False, index=True)  # 'paystack', 'daraja', 'stripe'
+    provider_reference = Column(String, nullable=True, index=True)
+    amount = Column(Float, nullable=False)
+    currency = Column(String, nullable=False, default="KES")
+    status = Column(String, nullable=False, default="pending")  # pending, processing, success, failed, cancelled, expired
+    booking_id = Column(Integer, ForeignKey("session_bookings.id"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    phone_number = Column(String, nullable=True)
+    meta_data = Column("metadata", JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PaymentWebhookEvent(Base):
+    __tablename__ = "payment_webhook_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    provider = Column(String, nullable=False, index=True)
+    event_type = Column(String, nullable=True)
+    event_id = Column(String, nullable=True, index=True)
+    payload = Column(JSON, nullable=False)
+    signature = Column(String, nullable=True)
+    verified = Column(Boolean, nullable=False, default=False)
+    processed = Column(Boolean, nullable=False, default=False)
+    received_at = Column(DateTime(timezone=True), server_default=func.now())
+    processed_at = Column(DateTime(timezone=True), nullable=True)
+    error = Column(Text, nullable=True)

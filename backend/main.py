@@ -101,6 +101,12 @@ except ImportError:
     Wallet = None
 
 try:
+    from models import PaymentTransaction, PaymentWebhookEvent
+except ImportError:
+    PaymentTransaction = None
+    PaymentWebhookEvent = None
+
+try:
     db_helpers = import_module("utils.db_helpers")
 except ModuleNotFoundError as exc:
     if exc.name not in {"utils", "utils.db_helpers"}:
