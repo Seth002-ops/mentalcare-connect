@@ -929,26 +929,22 @@ def register(request: Request, user: UserCreate, db=Depends(get_db)):
         user_data["verification_status"] = "incomplete"
 
     # 4. Create User (Unverified by default)
-    try:
-        created_user = create_user(db, user_data)
-        created_user.terms_accepted = True
-        created_user.terms_accepted_at = datetime.utcnow()
-        
-        verification_token = secrets.token_urlsafe(32)
-        expires_at = datetime.utcnow() + timedelta(minutes=15)
-        
-        ver_obj = EmailVerificationToken(
-            user_id=created_user.id,
-            token=verification_token,
-            expires_at=expires_at,
-            used=False
-        )
-        db.add(ver_obj)
-        db.commit()
-        db.refresh(created_user)
-    except Exception as exc:
-        db.rollback()
-        return {"error": str(exc)}
+    created_user = create_user(db, user_data)
+    created_user.terms_accepted = True
+    created_user.terms_accepted_at = datetime.utcnow()
+    
+    verification_token = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(minutes=15)
+    
+    ver_obj = EmailVerificationToken(
+        user_id=created_user.id,
+        token=verification_token,
+        expires_at=expires_at,
+        used=False
+    )
+    db.add(ver_obj)
+    db.commit()
+    db.refresh(created_user)
 
     # 5. Construct Verification Link
     verify_link = f"{settings.FRONTEND_URL}/verify-email?token={verification_token}&uid={created_user.id}"
