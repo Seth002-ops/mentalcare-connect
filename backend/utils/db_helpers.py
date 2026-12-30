@@ -109,7 +109,7 @@ def ensure_schema():
     add_column_if_missing("universities", "subscription_expires", "TIMESTAMP")
     add_column_if_missing("universities", "rage_room_credit_pool", "INTEGER DEFAULT 0")
 
-    add_column_if_missing("session_bookings", "payment_mode", "TEXT DEFAULT 'pending'")
+    add_column_if_missing("session_bookings", "payment_mode", "TEXT DEFAULT 'paid'")
 
     # Email verification tokens: legacy/missing columns
     add_column_if_missing("email_verification_tokens", "used", "BOOLEAN DEFAULT FALSE")
