@@ -316,6 +316,7 @@ def ensure_schema():
     # Universities: legacy/missing columns observed on live Postgres
     add_column_if_missing("universities", "email_domain", "TEXT DEFAULT ''")
     add_column_if_missing("universities", "subscription_tier", "TEXT DEFAULT 'starter'")
+    add_column_if_missing("universities", "subscription_expires", "TIMESTAMP")
     add_column_if_missing("universities", "rage_room_credit_pool", "INTEGER DEFAULT 0")
     
     # 3. Bookings Table: Payment Mode Tracking
