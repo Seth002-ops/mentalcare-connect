@@ -1971,7 +1971,7 @@ def process_payment(payment: PaymentRequest, db=Depends(get_db), current_user=De
 # =========================
 
 @app.post("/webhooks/paystack")
-async def paystack_webhook(request: Request):
+async def paystack_webhook(request: Request, db=Depends(get_db)):
     """Receive and verify Paystack webhook events before processing."""
     secret = os.getenv("PAYSTACK_SECRET_KEY") or os.getenv("PAYSTACK_WEBHOOK_SECRET")
     if not secret:
@@ -1988,13 +1988,13 @@ async def paystack_webhook(request: Request):
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
-    # Skeleton: acknowledge receipt. Full processing to be implemented.
-    logging.info("Paystack webhook received: %s", payload.get("event"))
-    return {"status": "received"}
+    result = _handle_webhook("paystack", payload, db)
+    logging.info("Paystack webhook processed: %s", payload.get("event"))
+    return result
 
 
 @app.post("/webhooks/daraja")
-async def daraja_webhook(request: Request):
+async def daraja_webhook(request: Request, db=Depends(get_db)):
     """Receive Daraja (M-Pesa) callback. Verifies shared secret if configured."""
     secret = os.getenv("MPESA_WEBHOOK_SECRET")
     if not secret:
@@ -2010,9 +2010,9 @@ async def daraja_webhook(request: Request):
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
-    # Skeleton: acknowledge receipt. Full processing to be implemented.
-    logging.info("Daraja webhook received")
-    return {"status": "received"}
+    result = _handle_webhook("daraja", payload, db)
+    logging.info("Daraja webhook processed")
+    return result
 
 
 # =========================
@@ -2871,3 +2871,217 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=int(os.getenv("PORT", "8000")),
     )
+
+def _extract_paystack(payload):
+    data = payload.get("data") or {}
+    event = payload.get("event")
+    event_id = None
+    if data.get("id") is not None:
+        event_id = str(data.get("id"))
+    elif data.get("reference") is not None:
+        event_id = str(data.get("reference"))
+    reference = data.get("reference")
+    status_raw = data.get("status")
+    amount_raw = data.get("amount")
+    amount = None
+    if amount_raw is not None:
+        try:
+            amount = float(amount_raw) / 100.0
+        except (TypeError, ValueError):
+            amount = None
+    currency = data.get("currency")
+    metadata = data.get("metadata") or {}
+    booking_id = metadata.get("booking_id")
+    if booking_id is None:
+        booking_id = metadata.get("bookingId")
+    try:
+        booking_id = int(booking_id) if booking_id is not None else None
+    except (TypeError, ValueError):
+        booking_id = None
+    success = (event == "charge.success") or (str(status_raw).lower() == "success")
+    return {
+        "event_type": event,
+        "event_id": event_id,
+        "provider_reference": reference,
+        "amount": amount,
+        "currency": currency,
+        "booking_id": booking_id,
+        "success": success,
+        "phone_number": None,
+    }
+
+
+def _extract_daraja(payload):
+    body = payload.get("Body") or {}
+    cb = body.get("stkCallback") or {}
+    checkout_id = cb.get("CheckoutRequestID")
+    result_code = cb.get("ResultCode")
+    event_id = checkout_id
+    reference = checkout_id
+    metadata_items = []
+    cb_meta = cb.get("CallbackMetadata") or {}
+    if isinstance(cb_meta, dict):
+        metadata_items = cb_meta.get("Item") or []
+    meta_map = {}
+    for item in metadata_items:
+        if isinstance(item, dict) and "Name" in item:
+            meta_map[item["Name"]] = item.get("Value")
+    amount = meta_map.get("Amount")
+    try:
+        amount = float(amount) if amount is not None else None
+    except (TypeError, ValueError):
+        amount = None
+    phone = meta_map.get("PhoneNumber")
+    phone_number = str(phone) if phone is not None else None
+    receipt = meta_map.get("MpesaReceiptNumber")
+    if receipt is not None:
+        reference = str(receipt)
+    success = (result_code == 0) or (str(result_code) == "0")
+    return {
+        "event_type": "stk_callback",
+        "event_id": str(event_id) if event_id is not None else None,
+        "provider_reference": reference,
+        "amount": amount,
+        "currency": "KES",
+        "booking_id": None,
+        "success": success,
+        "phone_number": phone_number,
+        "checkout_id": checkout_id,
+        "result_desc": cb.get("ResultDesc"),
+    }
+
+
+def _find_booking_for_webhook(db, provider, info):
+    booking = None
+    if info.get("booking_id"):
+        booking = get_booking_by_id(db, info["booking_id"])
+    if booking is None and info.get("provider_reference"):
+        booking = db.query(SessionBooking).filter(
+            SessionBooking.mpesa_checkout_id == info.get("provider_reference")
+        ).first()
+    if booking is None and provider == "daraja":
+        checkout_id = info.get("checkout_id")
+        if checkout_id:
+            booking = db.query(SessionBooking).filter(
+                SessionBooking.mpesa_checkout_id == checkout_id
+            ).first()
+    return booking
+def _upsert_payment_transaction(db, provider, info, booking, status):
+    if PaymentTransaction is None:
+        return None
+    idempotency_key = None
+    if info.get("event_id"):
+        idempotency_key = f"{provider}:{info['event_id']}"
+    elif info.get("provider_reference"):
+        idempotency_key = f"{provider}:{info['provider_reference']}"
+    else:
+        idempotency_key = f"{provider}:unknown"
+
+    tx = None
+    if info.get("provider_reference"):
+        tx = db.query(PaymentTransaction).filter(
+            PaymentTransaction.provider == provider,
+            PaymentTransaction.provider_reference == info["provider_reference"],
+        ).first()
+    if tx is None and idempotency_key:
+        tx = db.query(PaymentTransaction).filter(
+            PaymentTransaction.idempotency_key == idempotency_key
+        ).first()
+
+    if tx is None:
+        tx = PaymentTransaction(
+            idempotency_key=idempotency_key,
+            provider=provider,
+            provider_reference=info.get("provider_reference"),
+            amount=info.get("amount") if info.get("amount") is not None else 0.0,
+            currency=info.get("currency") or "KES",
+            status=status,
+            booking_id=booking.id if booking else None,
+            user_id=booking.client_id if booking else None,
+            phone_number=info.get("phone_number"),
+            meta_data={"event_id": info.get("event_id")},
+        )
+        db.add(tx)
+    else:
+        tx.status = status
+        if booking is not None and tx.booking_id is None:
+            tx.booking_id = booking.id
+        if info.get("amount") is not None:
+            tx.amount = info["amount"]
+    db.commit()
+    db.refresh(tx)
+    return tx
+
+
+def _apply_success_to_booking(db, booking):
+    if booking is None or booking.payment_status == "completed":
+        return
+    amount = float(booking.amount or 0)
+    platform_fee = int(amount * PLATFORM_COMMISSION_RATE)
+    therapist_earning = amount - platform_fee
+    booking.payment_status = "completed"
+    booking.status = "confirmed"
+    booking.platform_fee = platform_fee
+    booking.therapist_earning = therapist_earning
+    db.commit()
+    try:
+        add_to_wallet(db, booking.therapist_id, therapist_earning)
+    except Exception:
+        pass
+    try:
+        create_notification(db, user_id=booking.client_id, message=f"Payment of KSh {amount} confirmed.", type="payment")
+        create_notification(db, user_id=booking.therapist_id, message=f"Earning added: KSh {therapist_earning}", type="payment")
+    except Exception:
+        pass
+
+
+def _handle_webhook(provider, payload, db):
+    if provider == "paystack":
+        info = _extract_paystack(payload)
+    else:
+        info = _extract_daraja(payload)
+
+    event_id = info.get("event_id")
+
+    existing_event = None
+    if event_id and PaymentWebhookEvent is not None:
+        existing_event = db.query(PaymentWebhookEvent).filter(
+            PaymentWebhookEvent.provider == provider,
+            PaymentWebhookEvent.event_id == event_id,
+        ).first()
+    if existing_event is not None and existing_event.processed:
+        return {"status": "already_processed"}
+
+    event_row = None
+    if PaymentWebhookEvent is not None:
+        event_row = PaymentWebhookEvent(
+            provider=provider,
+            event_type=info.get("event_type"),
+            event_id=event_id,
+            payload=payload,
+            verified=True,
+        )
+        db.add(event_row)
+        db.commit()
+        db.refresh(event_row)
+
+    booking = _find_booking_for_webhook(db, provider, info)
+
+    try:
+        if info.get("success"):
+            _upsert_payment_transaction(db, provider, info, booking, "success")
+            _apply_success_to_booking(db, booking)
+        else:
+            _upsert_payment_transaction(db, provider, info, booking, "failed")
+    except Exception as exc:
+        if event_row is not None:
+            event_row.error = str(exc)
+            db.commit()
+        raise
+
+    if event_row is not None:
+        event_row.processed = True
+        event_row.processed_at = datetime.utcnow()
+        db.commit()
+
+    return {"status": "received"}
