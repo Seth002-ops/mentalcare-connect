@@ -119,6 +119,16 @@ def ensure_schema():
     # Crisis alerts: escalation timestamp
     add_column_if_missing("alerts", "escalated_at", "TIMESTAMP")
 
+    # Crisis alerts: triage fields
+    add_column_if_missing("alerts", "assigned_to", "INTEGER")
+    add_column_if_missing("alerts", "resolution_notes", "TEXT")
+    add_column_if_missing("alerts", "is_false_positive", "BOOLEAN DEFAULT FALSE")
+    add_column_if_missing("alerts", "resolved_at", "TIMESTAMP")
+
+    # Payment transactions: failure alert tracking
+    add_column_if_missing("payment_transactions", "check_attempts", "INTEGER DEFAULT 0")
+    add_column_if_missing("payment_transactions", "failure_alert_sent_at", "TIMESTAMP")
+
     # Seed Global Config (Tasting Mode Toggle)
     from database import SessionLocal
     from models import PlatformConfig

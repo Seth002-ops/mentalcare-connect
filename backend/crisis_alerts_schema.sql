@@ -17,11 +17,19 @@ CREATE TABLE IF NOT EXISTS alerts (
     status VARCHAR(20) NOT NULL DEFAULT 'open',    -- open, reviewed, escalated, resolved
     notified BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    escalated_at TIMESTAMPTZ                        -- set when an open alert passes 3 hours
+    escalated_at TIMESTAMPTZ,                       -- set when an open alert passes 3 hours
+    assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    resolution_notes TEXT,
+    is_false_positive BOOLEAN NOT NULL DEFAULT FALSE,
+    resolved_at TIMESTAMPTZ
 );
 
--- Migration for tables created before escalation support existed.
+-- Migration for tables created before escalation and triage support existed.
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS escalated_at TIMESTAMPTZ;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS resolution_notes TEXT;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS is_false_positive BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_alerts_escalation
     ON alerts (status, risk_level, created_at);

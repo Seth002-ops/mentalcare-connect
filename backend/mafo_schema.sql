@@ -14,9 +14,15 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     phone_number VARCHAR(32),
     metadata JSONB,
+    check_attempts INTEGER NOT NULL DEFAULT 0,     -- monitor checks with no final status
+    failure_alert_sent_at TIMESTAMPTZ,              -- when admins were told about a stuck payment
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Migration for payment tables created before failure alerting existed.
+ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS check_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS failure_alert_sent_at TIMESTAMPTZ;
 
 -- Prevent duplicate provider references for the same provider.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_transactions_provider_ref

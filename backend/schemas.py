@@ -481,6 +481,20 @@ class CrisisAlertResponse(BaseModel):
     notified: bool
     created_at: datetime | None = None
     escalated_at: datetime | None = None
+    assigned_to: int | None = None
+    resolution_notes: str | None = None
+    is_false_positive: bool = False
+    resolved_at: datetime | None = None
 
     class Config:
         from_attributes = True
+
+class AlertResolveRequest(BaseModel):
+    notes: str | None = None
+    false_positive: bool | None = None
+
+# ============ NOTIFICATION SETTINGS SCHEMAS ============
+class NotificationConfigUpdate(BaseModel):
+    sms_provider: Literal["none", "africastalking", "twilio"] | None = None
+    fallback_email: str | None = None
+    fallback_phone: str | None = None

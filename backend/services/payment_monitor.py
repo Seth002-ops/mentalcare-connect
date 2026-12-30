@@ -1,10 +1,8 @@
 # backend/services/payment_monitor.py
-import atexit
 import base64
 import json
 import logging
 import os
-import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
@@ -12,53 +10,28 @@ from urllib.parse import quote
 from urllib.request import Request as URLRequest
 from urllib.request import urlopen
 
+from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.schedulers.background import BackgroundScheduler
-from filelock import FileLock, Timeout
 
 from crud import add_to_wallet, create_notification
 from database import SessionLocal
 from models import PaymentTransaction, SessionBooking
+from services.alert_notifications import send_payment_failure_alert
+from services.scheduler_lock import DatabaseLease
 
 logger = logging.getLogger(__name__)
 
-# Shared by every worker process on the same host (Render runs workers in one container).
-LOCK_FILE = os.path.join(tempfile.gettempdir(), "mafo_payment_monitor.lock")
-
 PLATFORM_COMMISSION_RATE = 0.15
 PROVIDER_TIMEOUT_SECONDS = 15
+PAYMENT_FAILURE_ATTEMPTS = 3
+
+# Database lease shared by all app instances (Render instances included).
+PAYMENT_SCAN_LOCK_NAME = "mafo_payment_scan"
+PAYMENT_SCAN_LEASE_SECONDS = 600
 
 _scan_lock = threading.Lock()
 _start_guard = threading.Lock()
 _scheduler = None
-_leader_lock = None
-
-
-def _try_acquire_leader_lock() -> bool:
-    """Let only one worker process hold the scheduler lock."""
-    global _leader_lock
-    if _leader_lock is not None:
-        return True
-    lock = FileLock(LOCK_FILE)
-    try:
-        lock.acquire(timeout=0)
-    except Timeout:
-        return False
-    _leader_lock = lock
-    return True
-
-
-def _release_leader_lock() -> None:
-    global _leader_lock
-    lock = _leader_lock
-    _leader_lock = None
-    if lock is not None:
-        try:
-            lock.release()
-        except Exception as exc:
-            logger.debug("MAFO: could not release leader lock: %s", exc)
-
-
-atexit.register(_release_leader_lock)
 
 
 def _env(*names: str, default: str | None = None) -> str | None:
@@ -307,6 +280,43 @@ def _reconcile_transaction(db, txn, status: str) -> None:
         _apply_success_to_booking(db, booking)
 
 
+def _record_pending_attempt(db, txn) -> None:
+    """Count a check that ended with no final status. Alert admins after 3 attempts."""
+    try:
+        txn.check_attempts = int(getattr(txn, "check_attempts", 0) or 0) + 1
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("MAFO: could not update attempt count for payment %s", txn.id)
+        return
+
+    if (
+        txn.check_attempts >= PAYMENT_FAILURE_ATTEMPTS
+        and getattr(txn, "failure_alert_sent_at", None) is None
+    ):
+        try:
+            sent = send_payment_failure_alert(db, txn)
+        except Exception:
+            logger.exception(
+                "MAFO: payment failure alert crashed for transaction %s", txn.id
+            )
+            return
+        if sent:
+            try:
+                txn.failure_alert_sent_at = datetime.now(timezone.utc)
+                db.commit()
+                logger.warning(
+                    "MAFO: payment %s still pending after %s checks; admin alerted.",
+                    txn.id,
+                    txn.check_attempts,
+                )
+            except Exception:
+                db.rollback()
+                logger.exception(
+                    "MAFO: could not mark failure alert sent for payment %s", txn.id
+                )
+
+
 def check_stuck_payments():
     """
     Scans for pending transactions older than 5 minutes.
@@ -314,6 +324,14 @@ def check_stuck_payments():
     """
     if not _scan_lock.acquire(blocking=False):
         logger.debug("MAFO: previous scan still running; skipping this run.")
+        return
+
+    scan_lease = DatabaseLease(
+        PAYMENT_SCAN_LOCK_NAME, ttl_seconds=PAYMENT_SCAN_LEASE_SECONDS
+    )
+    if not scan_lease.acquire():
+        logger.info("MAFO: another instance is running the payment scan; skipping this run.")
+        _scan_lock.release()
         return
 
     db = SessionLocal()
@@ -336,43 +354,62 @@ def check_stuck_payments():
                 )
                 try:
                     status = _provider_status(txn)
-                except Exception as exc:
+                except Exception:
                     db.rollback()
-                    logger.error("❌ Error checking payment %s: %s", txn.id, exc)
+                    logger.exception("❌ Error checking payment %s", txn.id)
+                    _record_pending_attempt(db, txn)
                     continue
 
                 if status is None:
                     logger.info("   - Payment %s is still pending at the provider.", txn.id)
+                    _record_pending_attempt(db, txn)
                     continue
 
                 try:
                     _reconcile_transaction(db, txn, status)
-                except Exception as exc:
+                except Exception:
                     db.rollback()
-                    logger.error("❌ Error reconciling payment %s: %s", txn.id, exc)
+                    logger.exception("❌ Error reconciling payment %s", txn.id)
         else:
             logger.debug("✅ All payments healthy.")
 
-    except Exception as e:
-        logger.error(f"❌ Error during payment monitoring: {e}")
+    except Exception:
+        logger.exception("❌ Error during payment monitoring")
     finally:
         db.close()
+        scan_lease.release()
         _scan_lock.release()
 
 
+def _on_job_error(event) -> None:
+    exc = getattr(event, "exception", None)
+    job_id = getattr(event, "job_id", "?")
+    if exc is not None:
+        logger.error(
+            "MAFO scheduler job %s failed: %s",
+            job_id,
+            exc,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+    else:
+        logger.error("MAFO scheduler job %s failed", job_id)
+
+
+def is_scheduler_running() -> bool:
+    """Return True when this process has a running payment scheduler."""
+    return bool(_scheduler is not None and _scheduler.running)
+
+
 def start_scheduler():
-    """Initializes and starts the background scheduler in one worker only."""
+    """Start the background scheduler. Each run takes a database lease."""
     global _scheduler
 
     with _start_guard:
         if _scheduler is not None and _scheduler.running:
             return _scheduler
 
-        if not _try_acquire_leader_lock():
-            logger.info("MAFO: another worker process already runs the monitor; skipping start.")
-            return None
-
         scheduler = BackgroundScheduler()
+        scheduler.add_listener(_on_job_error, EVENT_JOB_ERROR)
 
         # Run every 5 minutes, and once on startup so a restart triggers a scan
         scheduler.add_job(
@@ -391,16 +428,14 @@ def start_scheduler():
             logger.info("🟢 MAFO Payment Monitor Started.")
         except (KeyboardInterrupt, SystemExit):
             scheduler.shutdown()
-            _release_leader_lock()
         except Exception:
-            _release_leader_lock()
             raise
 
         return _scheduler
 
 
 def stop_scheduler(scheduler=None):
-    """Stops the scheduler and releases the leader lock."""
+    """Stops the scheduler."""
     global _scheduler
     target = scheduler or _scheduler
     if target is not None and target.running:
@@ -410,4 +445,3 @@ def stop_scheduler(scheduler=None):
             logger.warning("MAFO: could not stop scheduler cleanly: %s", exc)
     if target is _scheduler:
         _scheduler = None
-    _release_leader_lock()

@@ -12,7 +12,7 @@ import smtplib
 import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from importlib import import_module
@@ -37,7 +37,7 @@ from jose import jwt
 from jose.exceptions import JWTError
 from openai import AsyncOpenAI
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from cache_service import delete_cache, get_cache, set_cache
@@ -125,17 +125,21 @@ get_table_columns = db_helpers.get_table_columns
 
 # Optional MAFO payment monitor. Guarded so missing apscheduler does not break startup.
 try:
+    from services.payment_monitor import is_scheduler_running as is_payment_monitor_running
     from services.payment_monitor import start_scheduler, stop_scheduler
 except Exception:  # pragma: no cover
     start_scheduler = None
     stop_scheduler = None
+    is_payment_monitor_running = None
 
 # Optional MAFO crisis detector. Guarded so missing apscheduler does not break startup.
 try:
+    from services.crisis_detector import is_scheduler_running as is_crisis_scheduler_running
     from services.crisis_detector import start_crisis_scheduler, stop_crisis_scheduler
 except Exception:  # pragma: no cover
     start_crisis_scheduler = None
     stop_crisis_scheduler = None
+    is_crisis_scheduler_running = None
 
 
 
@@ -204,6 +208,7 @@ from schemas import (
     AdminStatsResponse,
     AdminUserResponse,
     AiChatHistoryResponse,
+    AlertResolveRequest,
     BookingCreate,
     CrisisAlertResponse,
     CrisisAlertUpdate,
@@ -211,6 +216,7 @@ from schemas import (
     MessageResponse,
     MoodEntryCreate,
     MoodEntryResponse,
+    NotificationConfigUpdate,
     NotificationResponse,
     PaymentRequest,
     PlatformConfigUpdate,
@@ -613,6 +619,7 @@ SECURITY_EXEMPT_PREFIXES = (
     "/redoc",
     "/favicon.ico",
     "/api/health",
+    "/health/jobs",
     "/webhooks/",
 )
 
@@ -628,6 +635,7 @@ def is_public_path(path: str, method: str) -> bool:
     if path in {
         "/",
         "/api/health",
+        "/health/jobs",
         "/favicon.ico",
         "/docs",
         "/openapi.json",
@@ -961,6 +969,39 @@ def read_root():
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "message": "Backend is connected"}
+
+@app.get("/health/jobs")
+def health_jobs():
+    """Check database access and background scheduler state for monitoring."""
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        logger.exception("Health check failed: database query failed")
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unhealthy", "error": "database unavailable"},
+        )
+    finally:
+        db.close()
+
+    payment_running = bool(
+        is_payment_monitor_running is not None and is_payment_monitor_running()
+    )
+    crisis_running = bool(
+        is_crisis_scheduler_running is not None and is_crisis_scheduler_running()
+    )
+    healthy = payment_running and crisis_running
+    payload = {
+        "status": "healthy" if healthy else "unhealthy",
+        "monitors_running": healthy,
+        "payment_monitor_running": payment_running,
+        "crisis_scanner_running": crisis_running,
+    }
+    if not healthy:
+        logger.error("Health check failed: schedulers not running: %s", payload)
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
@@ -2235,10 +2276,62 @@ def admin_update_crisis_alert(alert_id: int, payload: CrisisAlertUpdate, db=Depe
     if not alert:
         raise HTTPException(status_code=404, detail="Crisis alert not found")
     alert.status = payload.status
+    alert.assigned_to = admin.id
+    if payload.status == "resolved":
+        if alert.resolved_at is None:
+            alert.resolved_at = datetime.now(timezone.utc)
+    else:
+        alert.resolved_at = None
     db.commit()
     db.refresh(alert)
     logger.info("Crisis alert %s marked as %s by admin %s", alert.id, alert.status, admin.id)
     return alert
+
+
+@app.patch("/admin/alerts/{alert_id}/resolve")
+@app.patch("/admin/crisis-alerts/{alert_id}/resolve")
+def admin_resolve_alert(
+    alert_id: int,
+    payload: AlertResolveRequest | None = None,
+    notes: str | None = None,
+    false_positive: bool | None = None,
+    db=Depends(get_db),
+    admin=Depends(require_admin),
+):
+    if CrisisAlert is None:
+        raise HTTPException(status_code=503, detail="Crisis alerts are not available")
+    alert = db.query(CrisisAlert).filter(CrisisAlert.id == alert_id).first()
+    if not alert:
+        raise HTTPException(status_code=404, detail="Crisis alert not found")
+    notes_value = notes
+    false_positive_value = false_positive
+    if payload is not None:
+        if payload.notes is not None:
+            notes_value = payload.notes
+        if payload.false_positive is not None:
+            false_positive_value = payload.false_positive
+    alert.status = "resolved"
+    alert.resolved_at = datetime.now(timezone.utc)
+    alert.resolution_notes = notes_value or ""
+    alert.is_false_positive = bool(false_positive_value)
+    alert.assigned_to = admin.id
+    db.commit()
+    db.refresh(alert)
+    logger.info(
+        "Crisis alert %s resolved by admin %s (false_positive=%s)",
+        alert.id,
+        admin.id,
+        alert.is_false_positive,
+    )
+    return {
+        "message": "Alert resolved",
+        "alert_id": alert.id,
+        "status": alert.status,
+        "assigned_to": alert.assigned_to,
+        "resolution_notes": alert.resolution_notes,
+        "is_false_positive": alert.is_false_positive,
+        "resolved_at": alert.resolved_at,
+    }
 
 @app.get("/admin/stats", response_model=AdminStatsResponse)
 def admin_get_stats(db=Depends(get_db), admin=Depends(require_admin)):
@@ -2774,6 +2867,16 @@ Policy: We take security seriously. Please report vulnerabilities responsibly.
 
 PAYMENT_MODES = {"simulation", "live", "free_for_all"}
 
+try:
+    from services.alert_notifications import (
+        SETTING_FALLBACK_EMAIL,
+        SETTING_FALLBACK_PHONE,
+        SETTING_SMS_PROVIDER,
+        get_notification_settings,
+    )
+except Exception:  # pragma: no cover
+    get_notification_settings = None
+
 
 def _payment_config_entry(db, key):
     return db.query(PlatformConfig).filter(PlatformConfig.key == key).first()
@@ -2919,6 +3022,29 @@ def update_payment_config(
         "payments_enabled": payments_enabled,
         "is_production_mode": is_live,
     }
+
+@app.get("/admin/config/notifications")
+def get_notification_config(db=Depends(get_db), admin=Depends(require_admin)):
+    if get_notification_settings is None:
+        raise HTTPException(status_code=503, detail="Notification settings are not available")
+    return get_notification_settings(db)
+
+@app.put("/admin/config/notifications")
+def update_notification_config(payload: NotificationConfigUpdate, db=Depends(get_db), admin=Depends(require_admin)):
+    if get_notification_settings is None:
+        raise HTTPException(status_code=503, detail="Notification settings are not available")
+    fields_set = payload.model_fields_set
+    if "sms_provider" in fields_set and payload.sms_provider is not None:
+        _set_payment_config_value(db, SETTING_SMS_PROVIDER, payload.sms_provider, admin.id)
+    if "fallback_email" in fields_set and payload.fallback_email is not None:
+        fallback_email = payload.fallback_email.strip()
+        if fallback_email and ("@" not in fallback_email or " " in fallback_email):
+            raise HTTPException(status_code=400, detail="Invalid fallback email")
+        _set_payment_config_value(db, SETTING_FALLBACK_EMAIL, fallback_email, admin.id)
+    if "fallback_phone" in fields_set and payload.fallback_phone is not None:
+        _set_payment_config_value(db, SETTING_FALLBACK_PHONE, payload.fallback_phone.strip(), admin.id)
+    db.commit()
+    return get_notification_settings(db)
 # =========================
 # INCLUDE ROUTERS & RUN
 # =========================

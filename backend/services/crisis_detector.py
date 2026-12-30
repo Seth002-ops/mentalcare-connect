@@ -5,27 +5,29 @@ Scans chat messages from the last hour for high-risk language and creates an
 alert for each match. Raw message text is never written to logs or the alerts
 table: only a SHA-256 hash and a masked excerpt are stored.
 """
-import atexit
 import hashlib
 import logging
-import os
 import re
-import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 
+from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.schedulers.background import BackgroundScheduler
 from cryptography.fernet import InvalidToken
-from filelock import FileLock, Timeout
 
 from crud import cipher_suite, create_notification
 from database import SessionLocal
 from models import CrisisAlert, Message, SessionBooking, User
+from services.alert_notifications import send_alert_notifications
+from services.scheduler_lock import DatabaseLease
 
 logger = logging.getLogger(__name__)
 
-# One lock file per host so only one worker process starts the scanner.
-LOCK_FILE = os.path.join(tempfile.gettempdir(), "mafo_crisis_detector.lock")
+# Database leases shared by all app instances (Render instances included).
+CRISIS_SCAN_LOCK_NAME = "mafo_crisis_scan"
+CRISIS_ESCALATION_LOCK_NAME = "mafo_crisis_escalation"
+CRISIS_SCAN_LEASE_SECONDS = 600
+CRISIS_ESCALATION_LEASE_SECONDS = 300
 
 SCAN_WINDOW_MINUTES = 60
 SCAN_INTERVAL_MINUTES = 5
@@ -86,35 +88,6 @@ _scan_lock = threading.Lock()
 _escalation_lock = threading.Lock()
 _start_guard = threading.Lock()
 _scheduler = None
-_leader_lock = None
-
-
-def _try_acquire_leader_lock() -> bool:
-    """Let only one worker process hold the scanner lock."""
-    global _leader_lock
-    if _leader_lock is not None:
-        return True
-    lock = FileLock(LOCK_FILE)
-    try:
-        lock.acquire(timeout=0)
-    except Timeout:
-        return False
-    _leader_lock = lock
-    return True
-
-
-def _release_leader_lock() -> None:
-    global _leader_lock
-    lock = _leader_lock
-    _leader_lock = None
-    if lock is not None:
-        try:
-            lock.release()
-        except Exception as exc:
-            logger.debug("CRISIS: could not release leader lock: %s", exc)
-
-
-atexit.register(_release_leader_lock)
 
 
 def _mask_and_hash(text: str) -> tuple[set[str], str, str]:
@@ -167,7 +140,7 @@ def _decrypt_message(message) -> str | None:
 
 
 def _notify_alert(db, alert: CrisisAlert) -> None:
-    """Create in-app notifications for admins and the therapist, and log an email/SMS placeholder."""
+    """Create in-app notifications and send email/SMS to admins and the therapist."""
     target_ids: set[int] = {
         row[0] for row in db.query(User.id).filter(User.user_type == "admin").all()
     }
@@ -193,18 +166,15 @@ def _notify_alert(db, alert: CrisisAlert) -> None:
                 "CRISIS: could not notify user %s for alert %s: %s", user_id, alert.id, exc
             )
 
-    # Email/SMS delivery is a placeholder for now. No message text is logged.
-    logger.warning(
-        "CRISIS: email/SMS notification placeholder queued for alert %s (room %s, "
-        "categories: %s, recipients: %s).",
-        alert.id,
-        alert.room_id,
-        alert.categories,
-        delivered,
-    )
+    delivery = {"email": 0, "sms": 0}
+    try:
+        delivery = send_alert_notifications(db, alert, kind="alert")
+    except Exception as exc:
+        # Delivery failures are already logged by the delivery helper.
+        logger.warning("CRISIS: external notification failed for alert %s: %s", alert.id, exc)
 
     try:
-        alert.notified = delivered > 0
+        alert.notified = delivered > 0 or delivery["email"] > 0 or delivery["sms"] > 0
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -215,6 +185,14 @@ def check_crisis_messages() -> int:
     """Scan chat messages from the last hour and create alerts for high-risk text."""
     if not _scan_lock.acquire(blocking=False):
         logger.debug("CRISIS: previous scan is still running; skipping this cycle.")
+        return 0
+
+    scan_lease = DatabaseLease(
+        CRISIS_SCAN_LOCK_NAME, ttl_seconds=CRISIS_SCAN_LEASE_SECONDS
+    )
+    if not scan_lease.acquire():
+        logger.info("CRISIS: another instance is running the scan; skipping this cycle.")
+        _scan_lock.release()
         return 0
 
     db = SessionLocal()
@@ -292,11 +270,12 @@ def check_crisis_messages() -> int:
         else:
             logger.debug("CRISIS: scan complete; no new high-risk messages.")
         return created
-    except Exception as exc:
-        logger.error("CRISIS: scan failed: %s", exc)
+    except Exception:
+        logger.exception("CRISIS: scan failed")
         return created
     finally:
         db.close()
+        scan_lease.release()
         _scan_lock.release()
 
 
@@ -308,6 +287,14 @@ def check_escalations() -> int:
     """
     if not _escalation_lock.acquire(blocking=False):
         logger.debug("CRISIS: previous escalation check is still running; skipping this cycle.")
+        return 0
+
+    escalation_lease = DatabaseLease(
+        CRISIS_ESCALATION_LOCK_NAME, ttl_seconds=CRISIS_ESCALATION_LEASE_SECONDS
+    )
+    if not escalation_lease.acquire():
+        logger.info("CRISIS: another instance is running the escalation check; skipping this cycle.")
+        _escalation_lock.release()
         return 0
 
     db = SessionLocal()
@@ -343,7 +330,7 @@ def check_escalations() -> int:
 
                 logger.warning(
                     "CRISIS ESCALATION: alert %s (user ID %s) is still unacknowledged "
-                    "after %s hours. High-priority email/SMS placeholder queued.",
+                    "after %s hours. Sending high-priority notifications.",
                     alert.id,
                     alert.client_id,
                     ESCALATION_AFTER_HOURS,
@@ -371,6 +358,15 @@ def check_escalations() -> int:
                             alert.id,
                             exc,
                         )
+
+                try:
+                    send_alert_notifications(db, alert, kind="escalation")
+                except Exception as exc:
+                    logger.warning(
+                        "CRISIS: external escalation notification failed for alert %s: %s",
+                        alert.id,
+                        exc,
+                    )
             except Exception as exc:
                 db.rollback()
                 logger.error(
@@ -381,27 +377,44 @@ def check_escalations() -> int:
 
         logger.info("CRISIS: escalation check complete; %s alert(s) escalated.", escalated)
         return escalated
-    except Exception as exc:
-        logger.error("CRISIS: escalation check failed: %s", exc)
+    except Exception:
+        logger.exception("CRISIS: escalation check failed")
         return escalated
     finally:
         db.close()
+        escalation_lease.release()
         _escalation_lock.release()
 
 
+def _on_job_error(event) -> None:
+    exc = getattr(event, "exception", None)
+    job_id = getattr(event, "job_id", "?")
+    if exc is not None:
+        logger.error(
+            "CRISIS scheduler job %s failed: %s",
+            job_id,
+            exc,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+    else:
+        logger.error("CRISIS scheduler job %s failed", job_id)
+
+
+def is_scheduler_running() -> bool:
+    """Return True when this process has a running crisis scheduler."""
+    return bool(_scheduler is not None and _scheduler.running)
+
+
 def start_crisis_scheduler():
-    """Start the crisis scanner scheduler in one worker process only."""
+    """Start the scanner scheduler. Each run takes a database lease."""
     global _scheduler
 
     with _start_guard:
         if _scheduler is not None and _scheduler.running:
             return _scheduler
 
-        if not _try_acquire_leader_lock():
-            logger.info("CRISIS: another worker process already runs the scanner; skipping start.")
-            return None
-
         scheduler = BackgroundScheduler()
+        scheduler.add_listener(_on_job_error, EVENT_JOB_ERROR)
         scheduler.add_job(
             check_crisis_messages,
             "interval",
@@ -427,16 +440,14 @@ def start_crisis_scheduler():
             logger.info("Crisis Scanner Active.")
         except (KeyboardInterrupt, SystemExit):
             scheduler.shutdown()
-            _release_leader_lock()
         except Exception:
-            _release_leader_lock()
             raise
 
         return _scheduler
 
 
 def stop_crisis_scheduler(scheduler=None):
-    """Stop the scanner scheduler and release the leader lock."""
+    """Stop the scanner scheduler."""
     global _scheduler
     target = scheduler or _scheduler
     if target is not None and target.running:
@@ -446,4 +457,3 @@ def stop_crisis_scheduler(scheduler=None):
             logger.warning("CRISIS: could not stop scheduler cleanly: %s", exc)
     if target is _scheduler:
         _scheduler = None
-    _release_leader_lock()

@@ -402,6 +402,8 @@ class PaymentTransaction(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     phone_number = Column(String, nullable=True)
     meta_data = Column("metadata", JSON, nullable=True)
+    check_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    failure_alert_sent_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -424,6 +426,20 @@ class CrisisAlert(Base):
     notified = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     escalated_at = Column(DateTime(timezone=True), nullable=True)
+    # Triage fields
+    assigned_to = Column(Integer, nullable=True)
+    resolution_notes = Column(Text, nullable=True)
+    is_false_positive = Column(Boolean, nullable=False, default=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class SchedulerLock(Base):
+    __tablename__ = "scheduler_locks"
+
+    name = Column(String(100), primary_key=True)
+    owner_id = Column(String(100), nullable=False)
+    acquired_at = Column(DateTime(timezone=True), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
 
 
 class PaymentWebhookEvent(Base):
