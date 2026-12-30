@@ -929,11 +929,7 @@ def register(request: Request, user: UserCreate, db=Depends(get_db)):
         user_data["verification_status"] = "incomplete"
 
     # 4. Create User (Unverified by default)
-    try:
-        created_user = create_user(db, user_data)
-    except Exception as exc:
-        db.rollback()
-        return {"error": str(exc)}
+    created_user = create_user(db, user_data)
     created_user.terms_accepted = True
     created_user.terms_accepted_at = datetime.utcnow()
     
