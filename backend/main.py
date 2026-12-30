@@ -120,12 +120,9 @@ get_table_columns = db_helpers.get_table_columns
 
 # Optional MAFO payment monitor. Guarded so missing apscheduler does not break startup.
 try:
-    from services.payment_monitor import start_payment_monitor, stop_payment_monitor
-    _MAFO_MONITOR_AVAILABLE = True
+    from services.payment_monitor import start_scheduler
 except Exception:  # pragma: no cover
-    start_payment_monitor = None
-    stop_payment_monitor = None
-    _MAFO_MONITOR_AVAILABLE = False
+    start_scheduler = None
 
 
 
@@ -287,18 +284,21 @@ def set_if_exists(obj, attr: str, value):
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_schema()
-    if _MAFO_MONITOR_AVAILABLE and start_payment_monitor is not None:
+
+    # START MAFO MONITOR
+    mafo_scheduler = None
+    if start_scheduler is not None:
         try:
-            start_payment_monitor()
+            mafo_scheduler = start_scheduler()
+            logger.info("MAFO Scheduler initialized.")
         except Exception as exc:  # pragma: no cover
-            import logging as _logging
-            _logging.getLogger("mafo").exception("Failed to start payment monitor: %s", exc)
+            logger.exception("Failed to start MAFO payment monitor: %s", exc)
+
     yield
-    if _MAFO_MONITOR_AVAILABLE and stop_payment_monitor is not None:
-        try:
-            stop_payment_monitor()
-        except Exception:  # pragma: no cover
-            pass
+
+    # SHUTDOWN
+    if mafo_scheduler is not None and mafo_scheduler.running:
+        mafo_scheduler.shutdown(wait=False)
 
 
 # =========================
