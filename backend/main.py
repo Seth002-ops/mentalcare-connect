@@ -9,13 +9,13 @@ import re
 import secrets
 import shutil
 import smtplib
+import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from importlib import import_module
-import time
 
 import uvicorn
 from dotenv import load_dotenv
@@ -171,7 +171,6 @@ from crud import (
     get_all_users,
     get_all_withdrawals,
     get_booking_by_id,
-    get_bookings_for_user,
     get_messages_by_room,
     get_or_create_wallet,
     get_recent_moods,
@@ -1895,7 +1894,7 @@ def get_my_bookings(db=Depends(get_db), current_user=Depends(get_current_user)):
     except Exception as exc:
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(exc)}")
+        raise HTTPException(status_code=500, detail=f"Internal Server Error: {exc!s}")
 
 @app.get("/bookings/{booking_id}")
 def read_booking(booking_id: int, db=Depends(get_db), current_user=Depends(get_current_user)):
@@ -3030,13 +3029,13 @@ def _apply_success_to_booking(db, booking):
     db.commit()
     try:
         add_to_wallet(db, booking.therapist_id, therapist_earning)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("MAFO: wallet update failed for booking %s: %s", booking.id, exc)
     try:
         create_notification(db, user_id=booking.client_id, message=f"Payment of KSh {amount} confirmed.", type="payment")
         create_notification(db, user_id=booking.therapist_id, message=f"Earning added: KSh {therapist_earning}", type="payment")
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("MAFO: notification failed for booking %s: %s", booking.id, exc)
 
 
 def _handle_webhook(provider, payload, db):

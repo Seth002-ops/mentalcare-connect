@@ -54,8 +54,8 @@ def _release_leader_lock() -> None:
     if lock is not None:
         try:
             lock.release()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("MAFO: could not release leader lock: %s", exc)
 
 
 atexit.register(_release_leader_lock)
@@ -397,8 +397,8 @@ def stop_scheduler(scheduler=None):
     if target is not None and target.running:
         try:
             target.shutdown(wait=False)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("MAFO: could not stop scheduler cleanly: %s", exc)
     if target is _scheduler:
         _scheduler = None
     _release_leader_lock()
