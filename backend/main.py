@@ -336,6 +336,23 @@ app = FastAPI(
 
 app.mount("/uploads", StaticFiles(directory=UPLOAD_ROOT), name="uploads")
 
+# =========================
+# CORS - Strict Production Config (registered first, outermost)
+# =========================
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "https://mentalcare-connect-zdfn.vercel.app",
+        "https://mecac-backend.onrender.com",
+    ],
+    allow_origin_regex=r"https://.*\.onrender\.com",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
+
 
 # =========================
 # RATE LIMITING
@@ -762,23 +779,6 @@ async def auth_and_security_middleware(request: Request, call_next):
     response = await call_next(request)
     return set_security_headers(response)
 
-
-# =========================
-# CORS - Strict Production Config
-# =========================
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://mentalcare-connect-zdfn.vercel.app",
-        "https://mecac-backend.onrender.com",
-    ],
-    allow_origin_regex=r"https://.*\.onrender\.com",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["*"],
-)
 
 
 # =========================
