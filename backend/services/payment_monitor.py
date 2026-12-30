@@ -28,8 +28,7 @@ def check_stuck_payments():
         if stuck_txns:
             logger.warning(f"🚨 MAFO ALERT: Found {len(stuck_txns)} stuck payment(s).")
             for txn in stuck_txns:
-                reference = getattr(txn, "external_ref", None) or getattr(txn, "provider_reference", None)
-                logger.info(f"   - ID: {txn.id}, Ref: {reference}, Amount: {txn.amount}")
+                logger.info(f"   - ID: {txn.id}, Ref: {txn.provider_reference}, Amount: {txn.amount}")
                 # TODO: Add logic to call Paystack/Daraja API here later
         else:
             logger.debug("✅ All payments healthy.")
