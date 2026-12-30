@@ -61,6 +61,15 @@ def _release_leader_lock() -> None:
 atexit.register(_release_leader_lock)
 
 
+def _env(*names: str, default: str | None = None) -> str | None:
+    """Return the first non-empty environment variable from names."""
+    for name in names:
+        value = os.getenv(name)
+        if value:
+            return value
+    return default
+
+
 def _reference_for(txn) -> str | None:
     """Provider reference, falling back to the idempotency key suffix."""
     ref = getattr(txn, "provider_reference", None)
@@ -125,10 +134,10 @@ def _paystack_status(reference: str) -> str | None:
 
 def _daraja_status(checkout_id: str) -> str | None:
     """Query a Daraja STK push. Returns success, failed or None (still pending)."""
-    consumer_key = os.getenv("MPESA_CONSUMER_KEY")
-    consumer_secret = os.getenv("MPESA_CONSUMER_SECRET")
-    shortcode = os.getenv("MPESA_SHORTCODE")
-    passkey = os.getenv("MPESA_PASSKEY")
+    consumer_key = _env("MPESA_CONSUMER_KEY", "DARAJA_CONSUMER_KEY")
+    consumer_secret = _env("MPESA_CONSUMER_SECRET", "DARAJA_CONSUMER_SECRET")
+    shortcode = _env("MPESA_SHORTCODE", "DARAJA_SHORTCODE")
+    passkey = _env("MPESA_PASSKEY", "DARAJA_PASSKEY")
     if not all((consumer_key, consumer_secret, shortcode, passkey)):
         logger.warning(
             "MAFO: M-Pesa Daraja credentials are not configured; cannot query %s",
@@ -136,7 +145,7 @@ def _daraja_status(checkout_id: str) -> str | None:
         )
         return None
 
-    environment = os.getenv("MPESA_ENVIRONMENT", "production").lower()
+    environment = (_env("MPESA_ENVIRONMENT", "ENVIRONMENT", default="production") or "").lower()
     api_root = (
         "https://sandbox.safaricom.co.ke"
         if environment == "sandbox"

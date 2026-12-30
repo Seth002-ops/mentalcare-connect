@@ -125,6 +125,13 @@ except Exception:  # pragma: no cover
     start_scheduler = None
     stop_scheduler = None
 
+# Optional MAFO crisis detector. Guarded so missing apscheduler does not break startup.
+try:
+    from services.crisis_detector import start_crisis_scheduler, stop_crisis_scheduler
+except Exception:  # pragma: no cover
+    start_crisis_scheduler = None
+    stop_crisis_scheduler = None
+
 
 
 import resend
@@ -294,6 +301,15 @@ async def lifespan(app: FastAPI):
         except Exception as exc:  # pragma: no cover
             logger.exception("Failed to start MAFO payment monitor: %s", exc)
 
+    # START CRISIS DETECTOR
+    crisis_scheduler = None
+    if start_crisis_scheduler is not None:
+        try:
+            crisis_scheduler = start_crisis_scheduler()
+            logger.info("Crisis Scanner initialized.")
+        except Exception as exc:  # pragma: no cover
+            logger.exception("Failed to start crisis detector: %s", exc)
+
     yield
 
     # SHUTDOWN
@@ -302,6 +318,12 @@ async def lifespan(app: FastAPI):
             stop_scheduler(mafo_scheduler)
         except Exception:  # pragma: no cover
             logger.exception("Failed to stop MAFO payment monitor")
+
+    if stop_crisis_scheduler is not None:
+        try:
+            stop_crisis_scheduler(crisis_scheduler)
+        except Exception:  # pragma: no cover
+            logger.exception("Failed to stop crisis detector")
 
 
 # =========================

@@ -406,6 +406,25 @@ class PaymentTransaction(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class CrisisAlert(Base):
+    __tablename__ = "alerts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    message_id = Column(Integer, nullable=True, unique=True, index=True)
+    room_id = Column(Integer, nullable=True, index=True)
+    booking_id = Column(Integer, nullable=True)
+    client_id = Column(Integer, nullable=True)
+    therapist_id = Column(Integer, nullable=True)
+    sender_type = Column(String, nullable=True)
+    risk_level = Column(String, nullable=False, default="high")
+    categories = Column(String, nullable=False, default="")
+    content_hash = Column(String(64), nullable=False)
+    masked_excerpt = Column(String(255), nullable=True)
+    status = Column(String, nullable=False, default="open")
+    notified = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class PaymentWebhookEvent(Base):
     __tablename__ = "payment_webhook_events"
 
