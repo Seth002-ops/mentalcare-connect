@@ -1,4 +1,6 @@
 import csv
+import hashlib
+import hmac
 import io
 import json
 import logging
@@ -1933,6 +1935,53 @@ def process_payment(payment: PaymentRequest, db=Depends(get_db), current_user=De
         create_notification(db, user_id=booking.therapist_id, message=f"Earning added: KSh {therapist_earning}", type="payment")
         
     return result
+
+# =========================
+# MAFO WEBHOOK ROUTES
+# =========================
+
+@app.post("/webhooks/paystack")
+async def paystack_webhook(request: Request):
+    """Receive and verify Paystack webhook events before processing."""
+    secret = os.getenv("PAYSTACK_SECRET_KEY") or os.getenv("PAYSTACK_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(status_code=503, detail="Paystack webhook secret not configured")
+
+    raw_body = await request.body()
+    signature = request.headers.get("x-paystack-signature", "")
+    computed = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha512).hexdigest()
+    if not hmac.compare_digest(computed, signature):
+        raise HTTPException(status_code=401, detail="Invalid Paystack signature")
+
+    try:
+        payload = json.loads(raw_body)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
+    # Skeleton: acknowledge receipt. Full processing to be implemented.
+    logging.info("Paystack webhook received: %s", payload.get("event"))
+    return {"status": "received"}
+
+
+@app.post("/webhooks/daraja")
+async def daraja_webhook(request: Request):
+    """Receive Daraja (M-Pesa) callback. Verifies shared secret if configured."""
+    secret = os.getenv("MPESA_WEBHOOK_SECRET")
+    if secret:
+        provided = request.headers.get("x-webhook-secret") or request.query_params.get("secret")
+        if not provided or not hmac.compare_digest(str(provided), secret):
+            raise HTTPException(status_code=401, detail="Invalid webhook secret")
+
+    raw_body = await request.body()
+    try:
+        payload = json.loads(raw_body)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
+    # Skeleton: acknowledge receipt. Full processing to be implemented.
+    logging.info("Daraja webhook received")
+    return {"status": "received"}
+
 
 # =========================
 # MOOD ROUTES
