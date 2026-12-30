@@ -77,8 +77,26 @@ def ensure_schema():
     add_column_if_missing("users", "license_body", "TEXT")
     add_column_if_missing("users", "is_verified", "BOOLEAN DEFAULT FALSE")
 
+    add_column_if_missing("users", "terms_accepted", "BOOLEAN DEFAULT FALSE")
+    add_column_if_missing("users", "terms_accepted_at", "TIMESTAMP")
+    add_column_if_missing("users", "verification_status", "TEXT DEFAULT 'incomplete'")
+    add_column_if_missing("users", "specializations", "TEXT")
+    add_column_if_missing("users", "experience_years", "INTEGER")
+    add_column_if_missing("users", "hourly_rate", "INTEGER")
+    add_column_if_missing("users", "license_number", "TEXT")
+    add_column_if_missing("users", "license_document_path", "TEXT")
+    add_column_if_missing("users", "profile_photo_url", "TEXT")
+    add_column_if_missing("users", "phone_number", "TEXT")
+    add_column_if_missing("users", "university_id", "INTEGER")
+    add_column_if_missing("users", "is_verified_student", "BOOLEAN DEFAULT FALSE")
+    add_column_if_missing("users", "is_active", "BOOLEAN DEFAULT TRUE")
+
     add_column_if_missing("universities", "sponsored_sessions_pool", "INTEGER DEFAULT 0")
     add_column_if_missing("universities", "sponsored_sessions_used", "INTEGER DEFAULT 0")
+
+    add_column_if_missing("universities", "email_domain", "TEXT DEFAULT ''")
+    add_column_if_missing("universities", "subscription_tier", "TEXT DEFAULT 'starter'")
+    add_column_if_missing("universities", "rage_room_credit_pool", "INTEGER DEFAULT 0")
 
     add_column_if_missing("session_bookings", "payment_mode", "TEXT DEFAULT 'pending'")
 
